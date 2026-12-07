@@ -28,8 +28,8 @@ export function istDay(ts: string | Date): Date {
 export const sourceRefFor =(e: Pick<DukaanEvent, "id">) => `dukaan:${e.id}`;
 
 /**
- * Turn one Dukaan money event into a balanced journal entry in Metech's books (Metech runs the marketplace
- * as an agent: shop sales are not Metech revenue; commission and delivery margin are). Returns null when the
+ * Turn one Dukaan money event into a balanced journal entry in Veloft's books (Veloft runs the marketplace
+ * as an agent: shop sales are not Veloft revenue; commission and delivery margin are). Returns null when the
  * event has no accounting effect.
  *
  * Delivered order (signed amounts, + = debit):

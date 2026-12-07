@@ -39,7 +39,7 @@ export default async function Dashboard() {
 
   return (
     <>
-      <PageHeader title={`Hello, ${user.name.split(" ")[0]}`} description="Metech Solutions at a glance" />
+      <PageHeader title={`Hello, ${user.name.split(" ")[0]}`} description="Veloft Private Limited at a glance" />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Cash & bank" value={<Money value={cash} compact />} href="/accounting/accounts" />
         <Stat label="Receivables" value={<Money value={receivable} compact />} href="/reports/receivables" />

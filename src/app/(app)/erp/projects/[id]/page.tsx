@@ -160,7 +160,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
             ) : (
               <div className="grid gap-3 text-sm">
                 <p className="text-muted-foreground">
-                  Connect this project&apos;s app with the <strong>Metech project feed</strong> (docs/PROJECT-FEED.md): the app exposes <code>/parties</code> and <code>/events</code>, and the ERP books its invoices, credit/debit notes, bills, payments
+                  Connect this project&apos;s app with the <strong>Veloft project feed</strong> (docs/PROJECT-FEED.md): the app exposes <code>/parties</code> and <code>/events</code>, and the ERP books its invoices, credit/debit notes, bills, payments
                   and expenses here, tagged with {p.code}. Sales documents keep the app&apos;s invoice numbers.
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
@@ -174,8 +174,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                 {admin ? (
                   <ActionForm key={`${p.connector}|${p.baseUrl}|${p.bankAccountId}|${p.syncEnabled}|${p.apiKeyEnc ? 1 : 0}`} action={saveConnection} resetOnSuccess={false} className="grid gap-3 md:grid-cols-2">
                     <input type="hidden" name="id" value={p.id} />
-                    <SelectField label="Connection" name="connector" defaultValue={p.connector ?? ""} options={[{ value: "", label: "None (manual entries only)" }, { value: "FEED_V1", label: "Metech project feed v1" }]} />
-                    <Field label="Feed URL" name="baseUrl" defaultValue={p.baseUrl ?? ""} placeholder="https://tentos.example.com/api/metech-feed/v1" />
+                    <SelectField label="Connection" name="connector" defaultValue={p.connector ?? ""} options={[{ value: "", label: "None (manual entries only)" }, { value: "FEED_V1", label: "Veloft project feed v1" }]} />
+                    <Field label="Feed URL" name="baseUrl" defaultValue={p.baseUrl ?? ""} placeholder="https://tentos.example.com/api/veloft-feed/v1" />
                     <Field label={p.apiKeyEnc ? "API key (saved; enter a new one to replace)" : "API key"} name="apiKey" type="password" autoComplete="off" />
                     <SelectField label="Bank account for its payments & expenses" name="bankAccountId" defaultValue={p.bankAccountId ?? ""} placeholder="Default bank account" options={banks.map((b) => ({ value: b.id, label: `${b.code} · ${b.name}` }))} />
                     <label className="flex items-center gap-2 self-end">

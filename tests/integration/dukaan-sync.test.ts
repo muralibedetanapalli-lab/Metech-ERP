@@ -83,7 +83,7 @@ describe("Dukaan sync (integration)", () => {
     expect((await trialBalance(new Date("2027-01-01"))).balanced).toBe(true);
     expect(await balance("1400")).toBe(57_000); // online collection in Cashfree clearing
     expect(await balance("2300")).toBe(0); // 2 × 48,600 earned − 97,200 settled
-    expect(await balance("2310")).toBe(-57_000 + 2 * 2_500); // rider holds COD cash: owes Metech 52,000
+    expect(await balance("2310")).toBe(-57_000 + 2 * 2_500); // rider holds COD cash: owes Veloft 52,000
     expect(await balance("2320")).toBe(0); // dealer share accrued and paid
     expect(await balance("4100")).toBe(10_800); // commission
     expect(await balance("4110")).toBe(1_000); // 2 × (3,000 fee − 2,500 rider)

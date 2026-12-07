@@ -111,10 +111,10 @@ export function AppShell({ user, logout, children }: { user: { name: string; rol
   const [open, setOpen] = useState(false);
   const brand = (
     <div className="flex items-center gap-2 px-5 pt-5">
-      <div className="flex size-8 items-center justify-center rounded-lg bg-sidebar-primary font-bold text-sidebar-primary-foreground">M</div>
+      <div className="flex size-8 items-center justify-center rounded-lg bg-sidebar-primary font-bold text-sidebar-primary-foreground">V</div>
       <div className="leading-tight">
-        <div className="font-semibold">Metech ERP</div>
-        <div className="text-[11px] text-sidebar-foreground/60">Metech Solutions</div>
+        <div className="font-semibold">Veloft One</div>
+        <div className="text-[11px] text-sidebar-foreground/60">Veloft Private Limited</div>
       </div>
     </div>
   );
@@ -149,7 +149,7 @@ export function AppShell({ user, logout, children }: { user: { name: string; rol
           <Button variant="ghost" size="icon" onClick={() => setOpen(true)} aria-label="Open menu">
             <Menu />
           </Button>
-          <span className="font-semibold">Metech ERP</span>
+          <span className="font-semibold">Veloft One</span>
         </header>
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6">{children}</main>
       </div>

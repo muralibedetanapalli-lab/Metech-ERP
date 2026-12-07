@@ -103,7 +103,7 @@ const findBill = (tx: Tx, partyId: string, ref: string, docType: "INVOICE" | "CR
 
 /**
  * Apply one feed event inside the caller's transaction: sales documents keep the app's numbers (it issued them),
- * purchases get Metech numbers with the vendor's number as reference; everything is tagged with the project.
+ * purchases get Veloft numbers with the vendor's number as reference; everything is tagged with the project.
  * Returns what was created, e.g. "invoice:<id>".
  */
 async function applyEvent(tx: Tx, project: Project, e: FeedEvent): Promise<string | null> {

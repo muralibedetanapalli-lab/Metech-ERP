@@ -3,7 +3,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Metech ERP design tokens (shared look with the Dukaan Express admin) */
+/* Veloft One design tokens (shared look with the Dukaan Express admin) */
 :root {
   --radius: 0.875rem;
   --background: oklch(0.985 0.004 150);

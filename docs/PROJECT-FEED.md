@@ -1,14 +1,14 @@
-# Metech project feed, v1
+# Veloft project feed, v1
 
-How a project app (TentOs, or any other business line) connects to Metech ERP so its customers, vendors, invoices, bills, payments and expenses land in Metech's books, tagged with the project. Dukaan Express predates this and uses its own feed; new apps use this one.
+How a project app (TentOs, or any other business line) connects to Veloft One so its customers, vendors, invoices, bills, payments and expenses land in Veloft's books, tagged with the project. Dukaan Express predates this and uses its own feed; new apps use this one.
 
-Metech ERP **pulls**: the app only has to expose two read-only endpoints. The validating code is `src/server/projects/feed-contract.ts`.
+Veloft One **pulls**: the app only has to expose two read-only endpoints. The validating code is `src/server/projects/feed-contract.ts`.
 
 ## Connecting
 
 1. In the app, generate a random service key (32+ characters) and protect the two endpoints below with it.
-2. In Metech ERP, go to **Projects**, add the project (for example code `TENTOS`), open it and fill in **App connection**:
-   - **Connection:** Metech project feed v1.
+2. In Veloft One, go to **Projects**, add the project (for example code `TENTOS`), open it and fill in **App connection**:
+   - **Connection:** Veloft project feed v1.
    - **Feed URL:** must use HTTPS (plain http is allowed for localhost only).
    - **API key:** stored encrypted with `SECRETS_KEY`.
    - **Bank account:** the one that the app's payments and expenses go through.
@@ -25,10 +25,10 @@ Authorization: Bearer <service key>
 401 → wrong key        (any non-2xx stops the run; the next run retries)
 ```
 
-- **Order:** return items oldest change first. `nextCursor` is any opaque string the app can resume from; Metech stores it after each page and sends it back as `after`.
+- **Order:** return items oldest change first. `nextCursor` is any opaque string the app can resume from; Veloft stores it after each page and sends it back as `after`.
 - **Parties:** return a party again whenever it changes.
-- **Events:** append-only. Each event `id` must be unique and must never change. Metech applies an id once and ignores repeats, so re-reading the feed is safe.
-- **Errors:** an event Metech cannot apply stops the run at that event, and the error is shown on the project page. Fix the data in the app, and the next run continues from there. This way a payment is never booked before its invoice.
+- **Events:** append-only. Each event `id` must be unique and must never change. Veloft applies an id once and ignores repeats, so re-reading the feed is safe.
+- **Errors:** an event Veloft cannot apply stops the run at that event, and the error is shown on the project page. Fix the data in the app, and the next run continues from there. This way a payment is never booked before its invoice.
 
 **Units:**
 - Money is integer **paise** (₹1,180.50 = `118050`).
@@ -62,19 +62,19 @@ Document lines (`lines`, at least one):
 - Sales lines default to *Sales*. Any income account code is allowed.
 - Purchase lines default to *Purchases*. Any expense or asset account code is allowed.
 
-| `type` | `data` | Booked in Metech as |
+| `type` | `data` | Booked in Veloft as |
 | --- | --- | --- |
-| `sale.invoice` | `number`, `customerId`, `date?`, `dueDate?`, `placeOfSupply?`, `lines`, `notes?` | Sales invoice **with the app's number**: the app issues the GST invoice under Metech's GSTIN, so it appears in GSTR-1. Place of supply defaults to the customer's state. Use a series of its own (e.g. `TOS/26-27/0001`). |
+| `sale.invoice` | `number`, `customerId`, `date?`, `dueDate?`, `placeOfSupply?`, `lines`, `notes?` | Sales invoice **with the app's number**: the app issues the GST invoice under Veloft's GSTIN, so it appears in GSTR-1. Place of supply defaults to the customer's state. Use a series of its own (e.g. `TOS/26-27/0001`). |
 | `sale.credit_note` / `sale.debit_note` | `number`, `customerId`, `invoiceNumber?`, `reason`, `date?`, `placeOfSupply?`, `lines` | Credit / debit note with the app's number. A credit note is set off against `invoiceNumber`. |
 | `sale.cancelled` | `number`, `reason?` | Voids that invoice or note (it must have no payments). |
-| `purchase.bill` | `vendorId`, `billNumber`, `date?`, `dueDate?`, `lines`, `notes?` | Purchase bill. Metech gives it a `PB/…` number, and `billNumber` is kept as the vendor's reference. |
+| `purchase.bill` | `vendorId`, `billNumber`, `date?`, `dueDate?`, `lines`, `notes?` | Purchase bill. Veloft gives it a `PB/…` number, and `billNumber` is kept as the vendor's reference. |
 | `purchase.credit_note` / `purchase.debit_note` | `vendorId`, `noteNumber`, `billNumber?`, `reason`, `date?`, `lines` | Vendor credit / debit note against that bill. |
 | `purchase.cancelled` | `vendorId`, `billNumber`, `reason?` | Voids that bill. |
 | `payment.received` | `customerId`, `amount`, `date?`, `mode?`, `reference?`, `allocations: [{ invoiceNumber, amount }]` | Receipt into the project's bank account, settling those invoices. Any amount not allocated stays as an advance. |
 | `payment.made` | `vendorId`, `amount`, `date?`, `mode?`, `reference?`, `allocations: [{ billNumber, amount }]` | Payment from the project's bank account. |
 | `expense` | `amount` (before GST), `gstRateBps?`, `interState?`, `description`, `accountCode?`, `vendorId?`, `reference?`, `date?` | Expense paid from the project's bank account, with input GST. Defaults to *Miscellaneous expenses*. |
 
-All of these are tagged with the project, so they show up in its revenue and direct cost. If an event refers to a customer or vendor the parties feed hasn't sent yet, Metech creates a placeholder, and it is filled in when the party arrives.
+All of these are tagged with the project, so they show up in its revenue and direct cost. If an event refers to a customer or vendor the parties feed hasn't sent yet, Veloft creates a placeholder, and it is filled in when the party arrives.
 
 ## How project cost is worked out
 

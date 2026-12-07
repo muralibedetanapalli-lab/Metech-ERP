@@ -13,7 +13,7 @@ export function monthRange(month: string) {
   return { from: new Date(Date.UTC(y, m - 1, 1)), to: new Date(Date.UTC(y, m, 0)) };
 }
 
-/** GSTR-1 for one month from the sales invoices, credit notes and debit notes raised in Metech ERP. */
+/** GSTR-1 for one month from the sales invoices, credit notes and debit notes raised in Veloft One. */
 export async function gstr1ForMonth(month: string) {
   const { from, to } = monthRange(month);
   const [company, invoices, sums] = await Promise.all([

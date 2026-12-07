@@ -25,7 +25,7 @@ export default async function DukaanLink({ params }: { params: Promise<{ type: s
   }
   return (
     <>
-      <PageHeader title="Not in Metech ERP yet" description={type === "order" ? "This order has no accounting entry yet. Orders are booked once they are delivered and the next sync has run." : "This Dukaan record has not been synced yet."} />
+      <PageHeader title="Not in Veloft One yet" description={type === "order" ? "This order has no accounting entry yet. Orders are booked once they are delivered and the next sync has run." : "This Dukaan record has not been synced yet."} />
       <Button asChild>
         <Link href="/integrations/dukaan">Go to Dukaan sync</Link>
       </Button>

@@ -1,5 +1,5 @@
 /**
- * Wire contract between Dukaan Express and Metech ERP (server to server).
+ * Wire contract between Dukaan Express and Veloft One (server to server).
  *
  *   GET {DUKAAN_BASE_URL}/api/v1/integrations/erp/parties?after=<cursor>&limit=<n>
  *   GET {DUKAAN_BASE_URL}/api/v1/integrations/erp/events?after=<cursor>&limit=<n>

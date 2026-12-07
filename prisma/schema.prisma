@@ -1,4 +1,4 @@
-// Metech ERP — accounting, ERP and CRM for Metech Solutions.
+// Veloft One — accounting, ERP and CRM for Veloft Private Limited.
 // Money is always integer paise. Tax rates are basis points (18% = 1800 bps).
 // Every accounting document posts a balanced JournalEntry; reports read only journal lines.
 
@@ -41,7 +41,7 @@ model User {
 /// Single-row company profile and integration settings (id = "company").
 model CompanySettings {
   id                    String   @id @default("company")
-  name                  String   @default("Metech Solutions")
+  name                  String   @default("Veloft Private Limited")
   legalName             String?
   gstin                 String?
   pan                   String?
@@ -79,7 +79,7 @@ enum PartyKind {
   PERSON
 }
 
-/// Anyone Metech deals with. Organisations ("companies") and people ("contacts") share one table so that
+/// Anyone Veloft deals with. Organisations ("companies") and people ("contacts") share one table so that
 /// invoices, payments, ledgers and CRM all point at the same record.
 model Party {
   id          String    @id @default(cuid())
@@ -239,7 +239,7 @@ model CostCentre {
   createdAt   DateTime  @default(now())
 
   /// How this project's app sends data: null (manual only), "DUKAAN" (Dukaan Express feeds,
-  /// configured by DUKAAN_* env) or "FEED_V1" (the standard Metech project feed, see docs/PROJECT-FEED.md).
+  /// configured by DUKAAN_* env) or "FEED_V1" (the standard Veloft project feed, see docs/PROJECT-FEED.md).
   connector     String?
   /// FEED_V1: base URL of the app's feed API and its service key (encrypted with SECRETS_KEY).
   baseUrl       String?
@@ -596,10 +596,10 @@ model SyncEvent {
   @@id([projectId, eventId])
 }
 
-/// Something Metech pays for on a cycle: domains, hosting, SSL, email, software, cloud, licences.
+/// Something Veloft pays for on a cycle: domains, hosting, SSL, email, software, cloud, licences.
 model Renewal {
   id           String      @id @default(cuid())
-  name         String // e.g. "metechsolutions.in", "Google Workspace (5 seats)"
+  name         String // e.g. "veloft.in", "Google Workspace (5 seats)"
   category     String      @default("DOMAIN") // DOMAIN | HOSTING | SSL | EMAIL | SOFTWARE | CLOUD | LICENSE | OTHER
   provider     String? // e.g. "GoDaddy", "Microsoft Azure"
   reference    String? // account / order / customer id at the provider

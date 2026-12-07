@@ -27,7 +27,7 @@ export interface RenewalDefaults {
 export function RenewalFields({ d = {}, vendors, projects, accounts }: { d?: RenewalDefaults; vendors: Opt[]; projects: Opt[]; accounts: Opt[] }) {
   return (
     <>
-      <Field label="Name" name="name" required defaultValue={d.name} placeholder="metechsolutions.in" className="md:col-span-2" />
+      <Field label="Name" name="name" required defaultValue={d.name} placeholder="veloft.in" className="md:col-span-2" />
       <SelectField label="Type" name="category" defaultValue={d.category ?? "DOMAIN"} options={Object.entries(RENEWAL_CATEGORIES).map(([value, label]) => ({ value, label }))} />
       <Field label="Provider" name="provider" defaultValue={d.provider ?? ""} placeholder="GoDaddy, Hostinger, Azure…" />
       <Field label="Start date" name="startDate" type="date" required defaultValue={d.startDate} />

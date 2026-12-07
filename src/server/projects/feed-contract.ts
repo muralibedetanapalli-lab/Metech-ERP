@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * Metech project feed, version 1: what a project app (TentOs, …) exposes so Metech ERP can pull its
+ * Veloft project feed, version 1: what a project app (TentOs, …) exposes so Veloft One can pull its
  * customers, vendors, invoices, bills, payments and expenses. Human-readable spec: docs/PROJECT-FEED.md.
  *
  *   GET {baseUrl}/parties?limit=1..500&after=<cursor>   → { data: { items: FeedParty[], nextCursor, hasMore } }
@@ -9,7 +9,7 @@ import { z } from "zod";
  *   Authorization: Bearer <service key>
  *
  * Money is integer paise, GST rates are basis points (1800 = 18%), dates are YYYY-MM-DD (IST calendar day)
- * or ISO timestamps. Event ids must be unique and stable: Metech applies each id once.
+ * or ISO timestamps. Event ids must be unique and stable: Veloft applies each id once.
  */
 
 const id = z.string().trim().min(1).max(100);
@@ -45,7 +45,7 @@ export const zFeedLine = z.object({
   rate: paise.min(0),
   discount: paise.min(0).default(0),
   taxRateBps: z.number().int().min(0).max(2800),
-  /** Optional Metech account code (e.g. "4000" services income, "5310" cloud); defaults to Sales / Purchases. */
+  /** Optional Veloft account code (e.g. "4000" services income, "5310" cloud); defaults to Sales / Purchases. */
   accountCode: z.string().trim().max(10).optional().nullable(),
 });
 export type FeedLine = z.infer<typeof zFeedLine>;

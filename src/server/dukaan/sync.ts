@@ -57,7 +57,7 @@ export async function upsertParty(tx: Tx | typeof db, p: DukaanParty) {
     address: p.address,
     city: p.city,
     pincode: p.pincode,
-    // Shops are Metech's customers (commission) and its payees (settlements); riders and dealers are payees.
+    // Shops are Veloft's customers (commission) and its payees (settlements); riders and dealers are payees.
     isCustomer: p.type === "SHOP" || p.type === "CUSTOMER",
     isVendor: p.type === "SHOP" || p.type === "RIDER" || p.type === "DEALER",
     archived: !p.active,

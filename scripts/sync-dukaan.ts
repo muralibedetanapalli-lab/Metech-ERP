@@ -1,5 +1,5 @@
 /**
- * Run one Dukaan → Metech ERP sync from the command line (same as "Sync now" on the Dukaan sync page).
+ * Run one Dukaan → Veloft One sync from the command line (same as "Sync now" on the Dukaan sync page).
  *   npm run sync:dukaan
  */
 import "dotenv/config";

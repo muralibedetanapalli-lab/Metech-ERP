@@ -28,7 +28,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ type: strin
   } else {
     return NextResponse.json({ error: { message: "Unknown report" } }, { status: 404 });
   }
-  const company = (await db.companySettings.findUnique({ where: { id: "company" } }))?.name ?? "Metech Solutions";
+  const company = (await db.companySettings.findUnique({ where: { id: "company" } }))?.name ?? "Veloft Private Limited";
   const base = `${type}_${r.fromIso}_${r.toIso}`;
   if (sp.format === "pdf") {
     return new Response(new Uint8Array(await toPdf(table, company)), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="${base}.pdf"` } });

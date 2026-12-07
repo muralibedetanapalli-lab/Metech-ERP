@@ -1,6 +1,6 @@
-# Metech ERP
+# Veloft One
 
-Accounting, ERP and CRM for **Metech Solutions**, the company that runs **Dukaan Express**. It keeps Metech's own books and customer records, and it pulls Dukaan's shops, owners, dealers, riders and customers, plus its orders and payouts, so the marketplace shows up in Metech's books automatically.
+Accounting, ERP and CRM for **Veloft Private Limited**, the company that runs **Dukaan Express**. It keeps Veloft's own books and customer records, and it pulls Dukaan's shops, owners, dealers, riders and customers, plus its orders and payouts, so the marketplace shows up in Veloft's books automatically.
 
 Stack (same as Dukaan Express): Next.js 16 (App Router, server actions, `proxy.ts`), Prisma 7 with `@prisma/adapter-pg`, PostgreSQL, Tailwind 4 with shadcn/ui (Radix), zod, exceljs and pdf-lib for exports, and vitest.
 
@@ -87,7 +87,7 @@ npm run build
   - *Overall cost* is direct cost plus the shared share. *Profit* is revenue minus overall cost.
   - Projects with no revenue take no share. If no project has revenue, shared costs stay unsplit and are shown as such.
 - **App sync:**
-  - A project's app connects with the **Metech project feed v1** (`docs/PROJECT-FEED.md`): two read-only endpoints, `parties` and `events`, behind a service key.
+  - A project's app connects with the **Veloft project feed v1** (`docs/PROJECT-FEED.md`): two read-only endpoints, `parties` and `events`, behind a service key.
   - The project page stores the URL and the key. The key is encrypted with `SECRETS_KEY`.
   - Sales invoices and notes keep the app's own numbers, so they appear in GSTR-1 as issued. Bills, payments and expenses are booked to the project's bank account.
   - Each event id is applied once (table `SyncEvent`). A run stops at the first event that can't be applied, and the next run retries from there.
@@ -96,14 +96,14 @@ npm run build
 ## Dukaan Express integration
 
 ```
- Dukaan Express (Next.js, Azure)                       Metech ERP
+ Dukaan Express (Next.js, Azure)                       Veloft One
  ───────────────────────────────                       ──────────
  GET /api/v1/integrations/erp/parties  ◄── pull ──  runDukaanSync()  → CRM parties (upsert)
  GET /api/v1/integrations/erp/events   ◄── pull ──                   → journal entries (once each)
      Authorization: Bearer ERP_API_KEY                 DUKAAN_API_KEY (same value)
 
  Admin shop / order / customer pages
-   "Metech ERP" button ───────────────────────────►  /link/dukaan/{shop|order|customer|owner|dealer|rider}/{id}
+   "Veloft One" button ───────────────────────────►  /link/dukaan/{shop|order|customer|owner|dealer|rider}/{id}
  ERP contact & journal pages
    "Open in Dukaan admin" ◄─────────────────────────  DUKAAN_BASE_URL + /admin/…
 ```
@@ -115,7 +115,7 @@ npm run build
 - `parties` returns shops, shop owners, dealers, riders and customers. They become CRM organisations and contacts tagged `dukaan-*`, linked to the Dukaan id, with each owner linked to their shop. CRM notes and tags you add are kept; name, phone and email stay owned by Dukaan.
 - `events` returns these money events:
 
-| Event | Journal entry in Metech's books |
+| Event | Journal entry in Veloft's books |
 | --- | --- |
 | `order.delivered` (from the Commission row written at delivery) | **Dr** Cashfree clearing (online), or **Dr** rider wallet (COD collected by a Dukaan rider), or nothing (COD where the shop delivers, already netted in the shop's earning). **Cr** payable to shop (`shopEarning`), **Cr** rider wallet (`riderFee`), **Cr** platform commission (optionally less 18% output GST). The remainder goes to delivery income (**Cr**) or delivery cost (**Dr**). The dealer's share is **Dr** dealer commission expense and **Cr** dealer payable. |
 | `shop_settlement.paid` | **Dr** payable to shop, **Cr** payout bank |
@@ -124,7 +124,7 @@ npm run build
 | `rider_wallet.adjustment` | **Dr** or **Cr** rider wallet against delivery cost |
 | `refund.processed` (delivered orders only) | **Dr** refunds expense, **Cr** Cashfree clearing. A refund on an order that was never delivered has no effect, because its collection was never booked. |
 
-Metech acts as an agent: shop sales are not Metech's revenue, but commission and delivery margin are. Revenue is recognised when an order is delivered. Each event posts once, keyed by `sourceRef = dukaan:<event id>`, so re-running the sync (or using "Re-read from start") never creates duplicates. When Cashfree settlements reach the bank, reconcile them against **Cashfree clearing** on the bank reconciliation page.
+Veloft acts as an agent: shop sales are not Veloft's revenue, but commission and delivery margin are. Revenue is recognised when an order is delivered. Each event posts once, keyed by `sourceRef = dukaan:<event id>`, so re-running the sync (or using "Re-read from start") never creates duplicates. When Cashfree settlements reach the bank, reconcile them against **Cashfree clearing** on the bank reconciliation page.
 
 **Running a sync:**
 
@@ -140,14 +140,14 @@ The Dukaan change is small and separate, and lives in the Dukaan repo:
 
 - `src/server/services/erp-feed.ts`: the two feeds.
 - `src/app/api/v1/integrations/erp/[feed]/route.ts`: the key check and rate limit.
-- `src/components/admin/erp-link.tsx`, plus one line each in the admin shop, order and customer pages: the "Metech ERP" button, shown only when `ERP_URL` is set.
+- `src/components/admin/erp-link.tsx`, plus one line each in the admin shop, order and customer pages: the "Veloft One" button, shown only when `ERP_URL` is set.
 - The `ERP_API_KEY` and `ERP_URL` entries in `.env.example` and in the OpenAPI list.
 - `tests/integration/erp-feed.test.ts`.
 
 To connect the two apps locally:
 
 1. Generate one random key.
-2. Put it in Dukaan's `.env` as `ERP_API_KEY`, and in Metech ERP's `.env` as `DUKAAN_API_KEY`.
+2. Put it in Dukaan's `.env` as `ERP_API_KEY`, and in Veloft One's `.env` as `DUKAAN_API_KEY`.
 3. Set `ERP_URL=http://localhost:3100` in Dukaan, and `DUKAAN_BASE_URL=http://localhost:3000` here (use whatever port Dukaan's dev server runs on).
 4. Restart both apps and click "Sync now".
 

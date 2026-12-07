@@ -91,9 +91,9 @@ describe("accounting (integration)", () => {
     const { customer } = await parties();
     await createInvoice({ kind: "SALES", partyId: customer.id, date: d("2026-11-01"), placeOfSupply: "36", lines: [{ description: "Consulting — ₹ fees", quantity: 1, rate: 1_000_00, discount: 0, taxRateBps: 1800 }] });
     const t = await buildReport("gst-summary", range.from, range.to);
-    const xlsx = await toXlsx(t, "Metech Solutions");
+    const xlsx = await toXlsx(t, "Veloft Private Limited");
     expect(xlsx.subarray(0, 2).toString()).toBe("PK");
-    const pdf = await toPdf(await buildReport("trial-balance", range.from, range.to), "Metech Solutions");
+    const pdf = await toPdf(await buildReport("trial-balance", range.from, range.to), "Veloft Private Limited");
     expect(pdf.subarray(0, 4).toString()).toBe("%PDF");
   });
 });

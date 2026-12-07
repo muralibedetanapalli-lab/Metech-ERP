@@ -26,7 +26,7 @@ export const PIPELINE = [
 
 async function main() {
   const prod = process.env.NODE_ENV === "production";
-  await db.companySettings.upsert({ where: { id: "company" }, create: { name: "Metech Solutions", stateCode: "36" }, update: {} });
+  await db.companySettings.upsert({ where: { id: "company" }, create: { name: "Veloft Private Limited", stateCode: "36" }, update: {} });
   for (const [key, a] of Object.entries(SYSTEM_ACCOUNTS)) {
     await db.account.upsert({ where: { systemKey: key }, create: { systemKey: key, code: a.code, name: a.name, type: a.type, subtype: a.subtype }, update: {} });
   }
