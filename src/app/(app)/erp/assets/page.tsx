@@ -1,5 +1,5 @@
 import { db } from "@/server/db";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { can } from "@/lib/permissions";
 import { todayIso } from "@/lib/dates";
 import { Empty, Money, PageHeader, Panel, T, fmtDate, td, tdNum } from "@/components/page";
@@ -10,12 +10,12 @@ import { bookValue } from "@/lib/depreciation";
 export const metadata = { title: "Fixed assets" };
 
 export default async function AssetsPage() {
-  const user = await requireUser();
+  const user = await requireArea("erp.assets");
   const assets = await db.asset.findMany({ orderBy: { purchaseDate: "desc" } });
   return (
     <>
       <PageHeader title="Fixed assets" description="Asset register with straight-line depreciation. Post depreciation to the books with a manual journal (Dr Depreciation / Cr Accumulated depreciation)." />
-      {can(user.role, "erp.write") && (
+      {can(user, "erp.assets.edit") && (
         <Panel title="Add asset" className="mb-6">
           <ActionForm action={saveAsset} className="grid gap-3 md:grid-cols-4">
             <Field label="Asset code" name="code" required />

@@ -20,19 +20,41 @@ enum UserRole {
   VIEWER // read-only everywhere
   HR // HRMS: employees, departments, attendance, leave (and salaries)
   EMPLOYEE // self-service only: check in/out, leave, own payslips
+  CUSTOM // rights come from a custom access role
+}
+
+/// What a user may see and change. Built-in roles have key = their UserRole; custom roles have no key.
+model AccessRole {
+  id           String    @id @default(cuid())
+  key          UserRole? @unique
+  name         String    @unique
+  description  String?
+  /// "<area>.view" / "<area>.edit" and extras ("crm.all", "hr.salaries"); ["*"] = everything (Owner).
+  permissions  String[]
+  /// Designations that get this role by default when HR gives an employee a login.
+  designations String[]
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  users User[]
 }
 
 model User {
-  id             String    @id @default(cuid())
-  name           String
-  email          String    @unique
-  passwordHash   String
-  role           UserRole
-  active         Boolean   @default(true)
-  sessionVersion Int       @default(0)
-  lastLoginAt    DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  id                 String      @id @default(cuid())
+  name               String
+  email              String      @unique
+  passwordHash       String
+  role               UserRole
+  /// Access role; for built-in roles it matches `role`, for custom roles role = CUSTOM.
+  accessRoleId       String?
+  accessRole         AccessRole? @relation(fields: [accessRoleId], references: [id])
+  active             Boolean     @default(true)
+  sessionVersion     Int         @default(0)
+  /// Set when someone else issued the password (e.g. emailed to a new employee): change it on next sign-in.
+  mustChangePassword Boolean     @default(false)
+  lastLoginAt        DateTime?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
 
   ownedDeals     Deal[]         @relation("DealOwner")
   activities     Activity[]     @relation("ActivityAssignee")
@@ -568,6 +590,8 @@ model Employee {
   headOf        Department[]   @relation("DepartmentHead")
   attendance    Attendance[]
   leaveRequests LeaveRequest[]
+  /// When the welcome email with login details was last sent.
+  welcomeSentAt DateTime?
 }
 
 /// A department (Engineering, Operations, …) with an optional head.

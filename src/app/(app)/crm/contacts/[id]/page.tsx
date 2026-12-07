@@ -3,9 +3,10 @@ import { docLabel, docSign, statusLabel } from "@/lib/doc-types";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
 import { db } from "@/server/db";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { dukaanAdminUrl } from "@/server/dukaan/sync";
-import { can } from "@/lib/permissions";
+import { can, canView } from "@/lib/permissions";
+import { crmScope } from "@/server/crm/scope";
 import { GST_STATES } from "@/lib/gst";
 import { Empty, Money, PageHeader, Panel, Pill, T, fmtDate, td, tdNum } from "@/components/page";
 import { Button } from "@/components/ui/button";
@@ -15,27 +16,30 @@ import { addActivity, toggleActivity, updateParty } from "../../actions";
 
 export default async function ContactPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const user = await requireUser();
+  const user = await requireArea("crm.contacts");
+  const scope = crmScope(user);
+  const kinds = (["SALES", "PURCHASE"] as const).filter((k) => canView(user, k === "SALES" ? "acc.sales" : "acc.purchase"));
+  const books = canView(user, "acc.journal");
   const p = await db.party.findUnique({
     where: { id },
     include: {
       org: { select: { id: true, name: true } },
       members: { select: { id: true, name: true, phone: true } },
-      deals: { include: { stage: true }, orderBy: { createdAt: "desc" } },
+      deals: { where: scope.deals, include: { stage: true }, orderBy: { createdAt: "desc" } },
       activities: { orderBy: { createdAt: "desc" }, take: 50, include: { assignee: { select: { name: true } } } },
-      invoices: { orderBy: { date: "desc" }, take: 20 },
+      invoices: { where: { kind: { in: [...kinds] } }, orderBy: { date: "desc" }, take: 20 },
     },
   });
   if (!p) notFound();
   const [balances, orgs, users] = await Promise.all([
-    db.journalLine.groupBy({ by: ["accountId"], where: { partyId: id, entry: { voided: false } }, _sum: { debit: true, credit: true } }),
+    books ? db.journalLine.groupBy({ by: ["accountId"], where: { partyId: id, entry: { voided: false } }, _sum: { debit: true, credit: true } }) : Promise.resolve([]),
     db.party.findMany({ where: { kind: "ORGANIZATION", archived: false }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 500 }),
     db.user.findMany({ where: { active: true }, select: { id: true, name: true } }),
   ]);
   const accounts = await db.account.findMany({ where: { id: { in: balances.map((b) => b.accountId) } } });
   const ext = (p.extData ?? {}) as Record<string, unknown>;
   const adminUrl = p.extSource === "DUKAAN" ? dukaanAdminUrl(ext.adminPath as string | undefined) : null;
-  const writable = can(user.role, "crm.write");
+  const writable = can(user, "crm.contacts.edit");
 
   return (
     <>
@@ -63,9 +67,11 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
                 </a>
               </Button>
             )}
-            <Button variant="outline" asChild>
-              <Link href={`/accounting/ledger?partyId=${p.id}`}>Party ledger</Link>
-            </Button>
+            {books && (
+              <Button variant="outline" asChild>
+                <Link href={`/accounting/ledger?partyId=${p.id}`}>Party ledger</Link>
+              </Button>
+            )}
           </>
         }
       />
@@ -101,7 +107,8 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
               ))}
             </ul>
           </Panel>
-          <Panel title="Invoices & bills">
+          {kinds.length > 0 && (
+          <Panel title={kinds.length === 2 ? "Invoices & bills" : kinds[0] === "SALES" ? "Invoices" : "Bills"}>
             {p.invoices.length === 0 ? (
               <Empty>No invoices.</Empty>
             ) : (
@@ -132,6 +139,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
               </T>
             )}
           </Panel>
+          )}
           {writable && (
             <Panel title="Edit details">
               <EditPartyForm action={updateParty} orgs={orgs.filter((o) => o.id !== p.id)} d={{ ...p, synced: p.extSource === "DUKAAN" }} />
@@ -166,6 +174,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
               </div>
             )}
           </Panel>
+          {books && (
           <Panel title="Balances">
             {accounts.length === 0 ? (
               <p className="text-sm text-muted-foreground">No transactions.</p>
@@ -188,6 +197,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
               </ul>
             )}
           </Panel>
+          )}
           {p.members.length > 0 && (
             <Panel title="People">
               <ul className="grid gap-1 text-sm">
@@ -202,7 +212,8 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
               </ul>
             </Panel>
           )}
-          <Panel title="Deals" actions={<Link href="/crm/deals" className="text-xs text-primary">Pipeline</Link>}>
+          {(canView(user, "crm.deals") || canView(user, "crm.leads")) && (
+          <Panel title={scope.own ? "My deals" : "Deals"} actions={<Link href="/crm/deals" className="text-xs text-primary">Pipeline</Link>}>
             {p.deals.length === 0 ? (
               <p className="text-sm text-muted-foreground">No deals.</p>
             ) : (
@@ -218,6 +229,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
               </ul>
             )}
           </Panel>
+          )}
         </div>
       </div>
     </>

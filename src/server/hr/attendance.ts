@@ -143,10 +143,10 @@ export async function monthRegister(month: string, opts: { employeeIds?: string[
 }
 
 /** Everyone's status for one day: checked in, on leave, not in yet. */
-export async function dailyBoard(date: string) {
+export async function dailyBoard(date: string, opts: { employeeIds?: string[] } = {}) {
   const d = day(date);
   const [employees, att, leave, rules, holidays] = await Promise.all([
-    db.employee.findMany({ where: { active: true, joinDate: { lte: d } }, include: { department: { select: { name: true } } }, orderBy: { code: "asc" } }),
+    db.employee.findMany({ where: { active: true, joinDate: { lte: d }, ...(opts.employeeIds ? { id: { in: opts.employeeIds } } : {}) }, include: { department: { select: { name: true } } }, orderBy: { code: "asc" } }),
     db.attendance.findMany({ where: { date: d } }),
     db.leaveRequest.findMany({ where: { status: "APPROVED", fromDate: { lte: d }, toDate: { gte: d } }, include: { leaveType: { select: { name: true } } } }),
     workRules(),

@@ -1,5 +1,5 @@
 import { FileDown } from "lucide-react";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { gstr1ForMonth } from "@/server/accounting/gstr1";
 import { todayIso } from "@/lib/dates";
 import { Empty, Money, PageHeader, Panel, T, td, tdNum } from "@/components/page";
@@ -15,7 +15,7 @@ function lastMonth() {
 }
 
 export default async function Gstr1Page({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
-  await requireUser();
+  await requireArea("acc.reports");
   const sp = await searchParams;
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.month ?? "") ? sp.month! : lastMonth();
   const g = await gstr1ForMonth(month);

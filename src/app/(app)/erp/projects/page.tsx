@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/server/db";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { projectCosting } from "@/server/projects/costing";
 import { projectConfigured } from "@/server/projects/sync";
 import { can } from "@/lib/permissions";
@@ -15,7 +15,7 @@ import { COMMON_KIND } from "@/lib/cost-centres";
 export const metadata = { title: "Projects" };
 
 export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {
-  const user = await requireUser();
+  const user = await requireArea("erp.projects");
   const r = dateRange(await searchParams, { from: fyStartIso() });
   const [centres, costing] = await Promise.all([db.costCentre.findMany({ orderBy: [{ kind: "asc" }, { code: "asc" }] }), projectCosting(r.from, r.to)]);
   const row = new Map(costing.rows.map((x) => [x.id, x]));
@@ -167,7 +167,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
           </ul>
         </Panel>
       )}
-      {can(user.role, "erp.write") && (
+      {can(user, "erp.projects.edit") && (
         <Panel title="New project, department or branch" className="mt-6">
           <ActionForm action={saveCostCentre} className="grid gap-3 md:grid-cols-6">
             <Field label="Code" name="code" required placeholder="TENTOS" />

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireHr } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { dailyBoard, monthRegister } from "@/server/hr/attendance";
 import { can } from "@/lib/permissions";
 import { todayIso } from "@/lib/dates";
@@ -19,9 +19,9 @@ const hhmm = (t: Date | null) => {
 };
 
 export default async function AttendancePage({ searchParams }: { searchParams: Promise<{ date?: string; month?: string }> }) {
-  const user = await requireHr();
+  const user = await requireArea("hr.attendance");
   const sp = await searchParams;
-  const writable = can(user.role, "hr.write");
+  const writable = can(user, "hr.attendance.edit");
   const today = todayIso();
 
   if (sp.month && /^\d{4}-\d{2}$/.test(sp.month)) {

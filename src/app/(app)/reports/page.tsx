@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { REPORT_TITLES, REPORT_TYPES } from "@/server/accounting/reports";
 import { PageHeader } from "@/components/page";
 
@@ -17,7 +17,7 @@ const DESCRIPTIONS: Record<string, string> = {
 };
 
 export default async function ReportsPage() {
-  await requireUser();
+  await requireArea("acc.reports");
   return (
     <>
       <PageHeader title="Reports" description="Every report opens on screen and exports to Excel or PDF. Ledgers are under Accounting → Ledger." />

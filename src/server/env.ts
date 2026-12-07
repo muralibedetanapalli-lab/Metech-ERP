@@ -15,6 +15,13 @@ const schema = z.object({
   DUKAAN_BASE_URL: blank,
   DUKAAN_API_KEY: blank,
   CRON_SECRET: blank,
+  // Outgoing email (welcome mails). Any SMTP server: Gmail app password, Brevo, Zoho, SES SMTP…
+  // Blank → mock mode: the message is logged on the server instead of sent.
+  SMTP_HOST: blank,
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_USER: blank,
+  SMTP_PASS: blank,
+  EMAIL_FROM: blank, // e.g. "Veloft One <no-reply@veloft.in>"; defaults to SMTP_USER
 });
 
 export type Env = z.infer<typeof schema>;

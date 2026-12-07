@@ -18,7 +18,7 @@ Stack (same as Dukaan Express): Next.js 16 (App Router, server actions, `proxy.t
 | **Renewals** | Domains, hosting, SSL, email, software, cloud and licences with start date, renewal (expiry) date and cycle. Each shows the **time left** (for example "16 days left" or "Expired 3 days ago"), colour-coded by urgency, with a bar for how much of the current term is used. **Renew** moves the date on by one cycle from the expiry date and can book the payment as an expense, tagged with the renewal's project and vendor. The dashboard lists renewals that are due soon or expired, and **Reports → Renewals** exports the list. |
 | **Projects** | Each business line (Dukaan Express, TentOs, …) is a project. Invoices, bills, expenses and synced postings are tagged with it; **project costing** shows revenue, direct cost, a revenue-share of shared company costs, overall cost and profit per project. A project's app can sync automatically (Dukaan's own feed, or the standard **project feed**, `docs/PROJECT-FEED.md`). |
 | **Dukaan sync** | Sync status, "Sync now", posting settings and run history. |
-| **Settings** | Company profile (printed on invoices) and users and roles. |
+| **Settings** | Company profile (printed on invoices), users, and access roles (see Access control). |
 
 ### Credit and debit notes
 
@@ -42,18 +42,59 @@ All money is stored as integer **paise**, and rates are stored in basis points. 
 - **Register and payroll:** the monthly register shows each day as present, half day, absent, paid or unpaid leave, holiday, weekly off, or *no record*. Loss of pay = unpaid leave + absences + half days + days before joining or after leaving. Days with no record are flagged, not deducted. Payroll reduces basic, HRA and allowances by loss of pay ÷ calendar days and works out PF on the basic actually paid. The payroll page previews each payslip before it is posted.
 - Default leave types: Casual 12, Sick 12, Earned 15 (paid) and Loss of pay (unpaid, no limit).
 
-### Roles
+### Access control
 
-| Role | Can change |
+Each user has one **access role**, managed under **Settings → Access roles**. A role gives every screen (an *area*) **no access**, **view** or **edit** (edit includes view):
+
+| Module | Areas |
 | --- | --- |
-| Owner | Everything, including users and settings |
-| Accountant | Accounting, ERP, Dukaan sync, payroll posting; reads HRMS |
-| HR Manager | HRMS: employees, departments, attendance, leave, holidays |
-| Sales | CRM |
-| Viewer | Nothing (read-only) |
-| Employee | Only their own workspace (`/me`) |
+| CRM | Contacts & companies, Leads, Deals pipeline, Tasks & follow-ups |
+| Accounting | Sales invoices, Purchase bills, Receipts & payments, Expenses, Bank reconciliation, Journal & ledgers, Chart of accounts, Reports & GST returns |
+| ERP | Items & inventory, Fixed assets, Projects & cost centres, Renewals |
+| HRMS | Employees, Departments, Attendance, Leave & holidays, Payroll |
+| System | Dukaan Express sync; Settings, users & access roles |
 
-Every staff user can read CRM, accounting and ERP. HRMS (salaries and personal details) is visible only to Owner, Accountant and HR Manager. When an owner changes a user's role, deactivates them or resets their password, that user is signed out everywhere: the session version is bumped.
+There are also two extra rights:
+
+- **See everyone's leads, deals and tasks** (`crm.all`). Without it, a user sees only the leads and deals they own and the tasks assigned to them.
+- **See salaries and bank details** (`hr.salaries`). This is needed for payroll. Without it, the salary fields, CTC and payslips are hidden, and saving an employee keeps the stored values.
+
+The menu, the dashboard tiles, every page, every server action and the export/PDF APIs all check the role. A screen the user can't open sends them back to the dashboard with a note.
+
+**Built-in roles** keep what each role could do before access roles existed:
+
+| Role | Access |
+| --- | --- |
+| Owner / Admin | Everything. This is fixed. |
+| Accountant | Edits Accounting and ERP; runs Dukaan sync and payroll; views CRM and HRMS |
+| HR Manager | Edits HRMS except payroll, which it can only view; views CRM, Accounting and ERP |
+| Sales | Edits CRM; views Accounting and ERP |
+| Viewer | Views CRM, Accounting and ERP |
+| Employee (self-service) | Only their own workspace (`/me`). This is fixed. |
+
+**Ready-made roles** can be edited or deleted:
+
+- **Head of Sales:** all of CRM for the whole team.
+- **Sales Executive:** their own leads, deals and tasks.
+- **Head of Accounts:** all of Accounting, plus payroll posting.
+- **Accounts Executive:** invoices, bills, receipts and expenses.
+- **Purchase & Stores:** purchase bills, items and assets.
+- **Project Manager:** projects and renewals.
+
+To start a new role from any existing one, use **Copy to a new role**.
+
+**Designations.** A role can list designations (for example "HOD Sales"). When someone who manages settings gives an employee a login, the role for that employee's designation is suggested. HR users without settings access can only give self-service logins.
+
+**Safeguards:**
+
+- Only an owner can make someone an owner or change an owner's access.
+- There must always be at least one active owner.
+- You can't remove your own access to settings.
+- A custom role still assigned to users can't be deleted.
+- Changing a user's role, deactivating them or resetting their password signs them out everywhere.
+- Changes to a role apply on the user's next page load.
+
+**Managers and department heads** see a **My team** panel in their workspace. It shows today's attendance for their direct reports and the members of departments they head, and lets them approve or reject that team's leave. HR can still approve any leave.
 
 ## Local setup
 

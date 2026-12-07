@@ -1,15 +1,17 @@
 import Link from "next/link";
 import { db } from "@/server/db";
-import { requireHr } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { dailyBoard } from "@/server/hr/attendance";
 import { hoursFromNow, todayIso } from "@/lib/dates";
 import { fmtHalfDays, fmtTime } from "@/lib/hr";
+import { can } from "@/lib/permissions";
 import { Empty, Money, PageHeader, Panel, Pill, Stat, fmtDate } from "@/components/page";
 
 export const metadata = { title: "HR overview" };
 
 export default async function HrOverview() {
-  await requireHr();
+  const user = await requireArea("hr.employees");
+  const salaries = can(user, "hr.salaries");
   const today = todayIso();
   const in30 = hoursFromNow(30 * 24);
   const [board, pending, departments, headcount, payroll, holidays, onLeaveSoon, birthdays] = await Promise.all([
@@ -43,7 +45,7 @@ export default async function HrOverview() {
         <Stat label="Employees" value={headcount} hint={`${departments.length} department${departments.length === 1 ? "" : "s"}`} href="/hr/employees" />
         <Stat label="Checked in today" value={`${checkedIn.length} / ${board.rows.length}`} hint={`${board.rows.filter((r) => r.late).length} late`} href="/hr/attendance" />
         <Stat label="On leave today" value={onLeave.length} href="/hr/leave" />
-        <Stat label="Monthly payroll (CTC)" value={<Money value={payroll._sum.monthlyCtc ?? 0} />} href="/hr/payroll" />
+        {salaries && <Stat label="Monthly payroll (CTC)" value={<Money value={payroll._sum.monthlyCtc ?? 0} />} href="/hr/payroll" />}
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Leave waiting for approval" actions={<Link href="/hr/leave" className="text-sm text-primary hover:underline">All leave</Link>}>

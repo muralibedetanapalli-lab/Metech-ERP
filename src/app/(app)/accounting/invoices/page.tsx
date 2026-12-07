@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { db } from "@/server/db";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { can } from "@/lib/permissions";
 import { DOC_TYPES, docLabel, docSign, statusLabel, type DocType } from "@/lib/doc-types";
 import { Empty, Money, PageHeader, Pill, T, fmtDate, statusTone, td, tdNum } from "@/components/page";
@@ -16,7 +16,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const kind = sp.kind === "PURCHASE" ? "PURCHASE" : "SALES";
   const doc = DOC_TYPES.includes(sp.doc as DocType) ? (sp.doc as DocType) : undefined;
   const status = sp.status && STATUSES.includes(sp.status as (typeof STATUSES)[number]) ? (sp.status as "POSTED") : undefined;
-  const user = await requireUser();
+  const user = await requireArea(kind === "SALES" ? "acc.sales" : "acc.purchase");
   const invoices = await db.invoice.findMany({
     where: { kind, ...(status ? { status } : {}), ...(doc ? { docType: doc } : {}) },
     include: { party: { select: { id: true, name: true } }, originalInvoice: { select: { id: true, number: true } } },
@@ -33,7 +33,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     }
     return `?${p}`;
   };
-  const writable = can(user.role, "accounting.write");
+  const writable = can(user, kind === "SALES" ? "acc.sales.edit" : "acc.purchase.edit");
   return (
     <>
       <PageHeader

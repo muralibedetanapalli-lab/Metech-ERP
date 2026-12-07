@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { db } from "@/server/db";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { can } from "@/lib/permissions";
+import { crmScope } from "@/server/crm/scope";
 import { Money, PageHeader, fmtDate } from "@/components/page";
 import { NativeSelect } from "@/components/forms";
 import { Button } from "@/components/ui/button";
@@ -11,18 +12,19 @@ import { createDeal, moveDeal } from "../actions";
 export const metadata = { title: "Deals pipeline" };
 
 export default async function DealsPage() {
-  const user = await requireUser();
+  const user = await requireArea("crm.deals");
+  const scope = crmScope(user);
   const [stages, deals, parties] = await Promise.all([
     db.pipelineStage.findMany({ orderBy: { sortOrder: "asc" } }),
-    db.deal.findMany({ include: { party: { select: { id: true, name: true } }, owner: { select: { name: true } } }, orderBy: { updatedAt: "desc" } }),
+    db.deal.findMany({ where: scope.deals, include: { party: { select: { id: true, name: true } }, owner: { select: { name: true } } }, orderBy: { updatedAt: "desc" } }),
     db.party.findMany({ where: { archived: false }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 1000 }),
   ]);
-  const writable = can(user.role, "crm.write");
+  const writable = can(user, "crm.deals.edit");
   const open = deals.filter((d) => stages.find((s) => s.id === d.stageId)?.outcome === "OPEN");
   return (
     <>
       <PageHeader
-        title="Deals pipeline"
+        title={scope.own ? "My deals" : "Deals pipeline"}
         description={
           <>
             {open.length} open deals worth <Money value={open.reduce((s, d) => s + d.value, 0)} />

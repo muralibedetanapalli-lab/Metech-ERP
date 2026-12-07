@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/server/db";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { lookups } from "@/server/lookups";
 import { can } from "@/lib/permissions";
 import { todayIso } from "@/lib/dates";
@@ -22,7 +22,7 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
 
 export default async function RenewalPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const user = await requireUser();
+  const user = await requireArea("erp.renewals");
   const r = await db.renewal.findUnique({
     where: { id },
     include: { vendor: { select: { id: true, name: true } }, costCentre: { select: { id: true, code: true, name: true } }, history: { orderBy: { paidOn: "desc" } } },
@@ -37,8 +37,8 @@ export default async function RenewalPage({ params }: { params: Promise<{ id: st
   const since = calendarDiff(r.startDate, today);
   const nextDate = r.cycleMonths > 0 ? addMonths(r.renewalDate, r.cycleMonths) : null;
   const account = r.accountId ? accounts.find((a) => a.id === r.accountId) : accounts.find((a) => a.code === "5310");
-  const writable = can(user.role, "erp.write");
-  const canBook = can(user.role, "accounting.write");
+  const writable = can(user, "erp.renewals.edit");
+  const canBook = can(user, "acc.expenses.edit");
   return (
     <>
       <PageHeader

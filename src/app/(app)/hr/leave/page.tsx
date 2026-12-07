@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/server/db";
-import { requireHr } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { can } from "@/lib/permissions";
 import { todayIso } from "@/lib/dates";
 import { WEEKDAYS, fmtHalfDays } from "@/lib/hr";
@@ -14,7 +14,7 @@ export const metadata = { title: "Leave & holidays" };
 const range = (a: Date, b: Date) => (a.getTime() === b.getTime() ? fmtDate(a) : `${fmtDate(a)} – ${fmtDate(b)}`);
 
 export default async function LeavePage({ searchParams }: { searchParams: Promise<{ year?: string }> }) {
-  const user = await requireHr();
+  const user = await requireArea("hr.leave");
   const sp = await searchParams;
   const today = todayIso();
   const year = /^\d{4}$/.test(sp.year ?? "") ? Number(sp.year) : Number(today.slice(0, 4));
@@ -29,7 +29,7 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
     db.leaveType.findMany({ orderBy: [{ active: "desc" }, { paid: "desc" }, { code: "asc" }] }),
     db.holiday.findMany({ where: { date: { gte: new Date(`${year}-01-01T00:00:00Z`), lte: new Date(`${year}-12-31T00:00:00Z`) } }, orderBy: { date: "asc" } }),
   ]);
-  const writable = can(user.role, "hr.write");
+  const writable = can(user, "hr.leave.edit");
   return (
     <>
       <PageHeader title="Leave & holidays" description="Approve leave requests, set the leave types and allowances, and the company holiday list." />

@@ -37,14 +37,15 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-type NavItem = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; exact?: boolean };
+type NavItem = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; exact?: boolean; /** Access-control area; shown only if the user can view it. */ area?: string };
 type NavGroup = { section: string; items: NavItem[] };
 
 /** What the signed-in user may see in the menu. */
 export interface NavAccess {
   /** Self-service (EMPLOYEE) users only see their workspace. */
   selfOnly: boolean;
-  hr: boolean;
+  /** Areas the user can view (see lib/permissions). */
+  areas: string[];
   /** Linked to an employee record: show "My workspace". */
   me: boolean;
 }
@@ -54,12 +55,12 @@ const ME: NavGroup = { section: "", items: [{ href: "/me", label: "My workspace"
 const HRMS: NavGroup = {
   section: "HRMS",
   items: [
-    { href: "/hr", label: "HR overview", icon: UsersRound, exact: true },
-    { href: "/hr/employees", label: "Employees", icon: UserRound },
-    { href: "/hr/departments", label: "Departments", icon: Network },
-    { href: "/hr/attendance", label: "Attendance", icon: Clock },
-    { href: "/hr/leave", label: "Leave & holidays", icon: CalendarOff },
-    { href: "/hr/payroll", label: "Payroll", icon: Banknote },
+    { href: "/hr", label: "HR overview", icon: UsersRound, exact: true, area: "hr.employees" },
+    { href: "/hr/employees", label: "Employees", icon: UserRound, area: "hr.employees" },
+    { href: "/hr/departments", label: "Departments", icon: Network, area: "hr.departments" },
+    { href: "/hr/attendance", label: "Attendance", icon: Clock, area: "hr.attendance" },
+    { href: "/hr/leave", label: "Leave & holidays", icon: CalendarOff, area: "hr.leave" },
+    { href: "/hr/payroll", label: "Payroll", icon: Banknote, area: "hr.payroll" },
   ],
 };
 
@@ -68,38 +69,38 @@ const NAV: NavGroup[] = [
   {
     section: "CRM",
     items: [
-      { href: "/crm/contacts", label: "Contacts & companies", icon: Users },
-      { href: "/crm/leads", label: "Leads", icon: Target },
-      { href: "/crm/deals", label: "Deals pipeline", icon: FolderKanban },
-      { href: "/crm/tasks", label: "Tasks & follow-ups", icon: CalendarCheck },
+      { href: "/crm/contacts", label: "Contacts & companies", icon: Users, area: "crm.contacts" },
+      { href: "/crm/leads", label: "Leads", icon: Target, area: "crm.leads" },
+      { href: "/crm/deals", label: "Deals pipeline", icon: FolderKanban, area: "crm.deals" },
+      { href: "/crm/tasks", label: "Tasks & follow-ups", icon: CalendarCheck, area: "crm.tasks" },
     ],
   },
   {
     section: "Accounting",
     items: [
-      { href: "/accounting/invoices?kind=SALES", label: "Sales invoices", icon: FileText },
-      { href: "/accounting/invoices?kind=PURCHASE", label: "Purchase bills", icon: Receipt },
-      { href: "/accounting/payments", label: "Receipts & payments", icon: HandCoins },
-      { href: "/accounting/expenses", label: "Expenses", icon: Wallet },
-      { href: "/accounting/bank", label: "Bank reconciliation", icon: Landmark },
-      { href: "/accounting/journal", label: "Journal", icon: BookOpen },
-      { href: "/accounting/accounts", label: "Chart of accounts", icon: ListTree },
-      { href: "/reports", label: "Reports", icon: FileSpreadsheet },
+      { href: "/accounting/invoices?kind=SALES", label: "Sales invoices", icon: FileText, area: "acc.sales" },
+      { href: "/accounting/invoices?kind=PURCHASE", label: "Purchase bills", icon: Receipt, area: "acc.purchase" },
+      { href: "/accounting/payments", label: "Receipts & payments", icon: HandCoins, area: "acc.payments" },
+      { href: "/accounting/expenses", label: "Expenses", icon: Wallet, area: "acc.expenses" },
+      { href: "/accounting/bank", label: "Bank reconciliation", icon: Landmark, area: "acc.bank" },
+      { href: "/accounting/journal", label: "Journal", icon: BookOpen, area: "acc.journal" },
+      { href: "/accounting/accounts", label: "Chart of accounts", icon: ListTree, area: "acc.accounts" },
+      { href: "/reports", label: "Reports", icon: FileSpreadsheet, area: "acc.reports" },
     ],
   },
   {
     section: "ERP",
     items: [
-      { href: "/erp/items", label: "Items & inventory", icon: Boxes },
-      { href: "/erp/assets", label: "Fixed assets", icon: Building2 },
-      { href: "/erp/projects", label: "Projects", icon: Briefcase },
-      { href: "/erp/renewals", label: "Renewals", icon: CalendarClock },
+      { href: "/erp/items", label: "Items & inventory", icon: Boxes, area: "erp.items" },
+      { href: "/erp/assets", label: "Fixed assets", icon: Building2, area: "erp.assets" },
+      { href: "/erp/projects", label: "Projects", icon: Briefcase, area: "erp.projects" },
+      { href: "/erp/renewals", label: "Renewals", icon: CalendarClock, area: "erp.renewals" },
     ],
   },
   {
     section: "System",
     items: [
-      { href: "/integrations/dukaan", label: "Dukaan Express sync", icon: RefreshCw },
+      { href: "/integrations/dukaan", label: "Dukaan Express sync", icon: RefreshCw, area: "sys.dukaan" },
       { href: "/settings", label: "Settings & users", icon: Settings },
     ],
   },
@@ -113,9 +114,10 @@ function isActive(pathname: string, href: string, exact?: boolean) {
 function groupsFor(access: NavAccess): NavGroup[] {
   if (access.selfOnly) return [ME];
   const groups = [...NAV];
-  if (access.hr) groups.splice(groups.length - 1, 0, HRMS);
+  groups.splice(groups.length - 1, 0, HRMS);
   if (access.me) groups.splice(1, 0, ME);
-  return groups;
+  const allowed = new Set(access.areas);
+  return groups.map((g) => ({ ...g, items: g.items.filter((it) => !it.area || allowed.has(it.area)) })).filter((g) => g.items.length);
 }
 
 function Nav({ access, onNavigate }: { access: NavAccess; onNavigate?: () => void }) {

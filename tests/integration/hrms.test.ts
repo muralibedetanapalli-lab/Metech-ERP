@@ -4,7 +4,6 @@ import { checkIn, checkOut, markAttendance, monthRegister } from "@/server/hr/at
 import { applyLeave, cancelLeave, decideLeave, leaveBalances } from "@/server/hr/leave";
 import { createEmployee, giveLogin, removeLogin, updateEmployee } from "@/server/hr/employees";
 import { runPayroll } from "@/server/erp/payroll";
-import { can } from "@/lib/permissions";
 import { resetDb } from "./helpers";
 
 async function setup() {
@@ -37,10 +36,6 @@ describe("HRMS (integration)", () => {
     expect(await giveLogin(lead.id, "asha@veloft.in", null)).toMatchObject({ linked: true });
     expect((await db.user.findUniqueOrThrow({ where: { id: staff.id } })).role).toBe("ACCOUNTANT");
 
-    expect(can("HR", "hr.write")).toBe(true);
-    expect(can("ACCOUNTANT", "hr.read")).toBe(true);
-    expect(can("SALES", "hr.read")).toBe(false);
-    expect(can("EMPLOYEE", "hr.read")).toBe(false);
   });
 
   it("checks employees in and out, and lets HR correct a day", async () => {

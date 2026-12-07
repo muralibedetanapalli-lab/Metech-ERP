@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { db } from "@/server/db";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { can } from "@/lib/permissions";
+import { crmScope } from "@/server/crm/scope";
 import { Empty, Money, PageHeader, Pill, T, fmtDate, td, tdNum } from "@/components/page";
 import { NativeSelect } from "@/components/forms";
 import { Button } from "@/components/ui/button";
@@ -11,20 +12,21 @@ import { createDeal, moveDeal } from "../actions";
 export const metadata = { title: "Leads" };
 
 export default async function LeadsPage() {
-  const user = await requireUser();
+  const user = await requireArea("crm.leads");
+  const scope = crmScope(user);
   const [stages, leads, parties] = await Promise.all([
     db.pipelineStage.findMany({ orderBy: { sortOrder: "asc" } }),
     db.deal.findMany({
-      where: { stage: { isLead: true } },
+      where: { stage: { isLead: true }, ...scope.deals },
       include: { stage: true, party: { select: { id: true, name: true, phone: true } }, activities: { where: { doneAt: null, dueAt: { not: null } }, orderBy: { dueAt: "asc" }, take: 1 } },
       orderBy: { createdAt: "desc" },
     }),
     db.party.findMany({ where: { archived: false }, select: { id: true, name: true }, orderBy: { name: "asc" }, take: 1000 }),
   ]);
-  const writable = can(user.role, "crm.write");
+  const writable = can(user, "crm.leads.edit");
   return (
     <>
-      <PageHeader title="Leads" description="New and contacted prospects. Qualify a lead to move it into the deals pipeline." actions={writable && <NewDealDialog action={createDeal} stages={stages} parties={parties} label="New lead" leadOnly />} />
+      <PageHeader title={scope.own ? "My leads" : "Leads"} description="New and contacted prospects. Qualify a lead to move it into the deals pipeline." actions={writable && <NewDealDialog action={createDeal} stages={stages} parties={parties} label="New lead" leadOnly />} />
       {leads.length === 0 ? (
         <Empty>No open leads.</Empty>
       ) : (

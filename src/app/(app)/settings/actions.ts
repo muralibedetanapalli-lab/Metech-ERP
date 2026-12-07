@@ -6,13 +6,14 @@ import { hashPassword, passwordPolicy, verifyPassword } from "@/server/auth/pass
 import { req, run, str } from "@/server/action";
 import { AppError } from "@/server/errors";
 import { isValidGstin } from "@/lib/gst";
-import { ROLES } from "@/lib/permissions";
-import type { Role } from "@/server/auth/jwt";
+import { AREAS, EXTRAS } from "@/lib/permissions";
+import { checkAssignment, deleteAccessRole, roleKind, saveAccessRole } from "@/server/auth/access-roles";
+import { redirect } from "next/navigation";
 import type { ActionState } from "@/lib/action-state";
 
 export async function saveCompany(_p: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    await requirePermission("admin");
+    await requirePermission("sys.settings.edit");
     const gstin = str(fd, "gstin")?.toUpperCase() ?? null;
     if (gstin && !isValidGstin(gstin)) throw new AppError(400, "GSTIN", "GSTIN is not valid");
     const data = {
@@ -33,34 +34,68 @@ export async function saveCompany(_p: ActionState, fd: FormData): Promise<Action
 
 export async function createUser(_p: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    await requirePermission("admin");
+    const me = await requirePermission("sys.settings.edit");
     const password = req(fd, "password", "Password");
     if (!passwordPolicy.test(password)) throw new AppError(400, "WEAK", passwordPolicy.message);
-    const role = req(fd, "role") as Role;
-    if (!ROLES.includes(role)) throw new AppError(400, "ROLE", "Unknown role");
-    await db.user.create({ data: { name: req(fd, "name", "Name"), email: req(fd, "email", "Email").toLowerCase(), role, passwordHash: await hashPassword(password) } });
+    const role = await checkAssignment(me, null, req(fd, "accessRoleId", "Access role"));
+    await db.user.create({
+      data: { name: req(fd, "name", "Name"), email: req(fd, "email", "Email").toLowerCase(), role: roleKind(role), accessRoleId: role.id, passwordHash: await hashPassword(password), mustChangePassword: true },
+    });
     return "User created";
   }, ["/settings"]);
 }
 
 export async function updateUser(_p: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    const me = await requirePermission("admin");
+    const me = await requirePermission("sys.settings.edit");
     const id = req(fd, "id");
-    const role = req(fd, "role") as Role;
     const active = fd.get("active") === "on";
-    if (!ROLES.includes(role)) throw new AppError(400, "ROLE", "Unknown role");
-    if (id === me.id && (role !== "OWNER" || !active)) throw new AppError(400, "SELF", "You cannot remove your own owner access");
+    const role = await checkAssignment(me, id, req(fd, "accessRoleId", "Access role"), active);
     const user = await db.user.findUniqueOrThrow({ where: { id } });
     const password = str(fd, "password");
     if (password && !passwordPolicy.test(password)) throw new AppError(400, "WEAK", passwordPolicy.message);
-    const changed = user.role !== role || user.active !== active || Boolean(password);
+    const changed = user.accessRoleId !== role.id || user.active !== active || Boolean(password);
     await db.user.update({
       where: { id },
-      data: { role, active, ...(password ? { passwordHash: await hashPassword(password) } : {}), ...(changed ? { sessionVersion: { increment: 1 } } : {}) },
+      data: { role: roleKind(role), accessRoleId: role.id, active, ...(password ? { passwordHash: await hashPassword(password), mustChangePassword: true } : {}), ...(changed ? { sessionVersion: { increment: 1 } } : {}) },
     });
     return "User updated";
   }, ["/settings"]);
+}
+
+/** Access-role editor: permissions come as "<area>" = none | view | edit, plus extra checkboxes. */
+export async function saveRoleAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const id = str(fd, "id");
+  let newId = "";
+  const r = await run(async () => {
+    await requirePermission("sys.settings.edit");
+    const perms: string[] = [];
+    for (const a of AREAS) {
+      const level = str(fd, `area:${a.key}`);
+      if (level === "view" || level === "edit") perms.push(`${a.key}.${level}`);
+    }
+    for (const e of EXTRAS) if (fd.get(`extra:${e.key}`) === "on") perms.push(e.key);
+    const role = await saveAccessRole(id, {
+      name: req(fd, "name", "Role name"),
+      description: str(fd, "description"),
+      permissions: perms,
+      designations: (str(fd, "designations") ?? "").split(/[,\n]/),
+    });
+    newId = role.id;
+    return "Access role saved";
+  }, ["/settings", "/settings/roles"]);
+  if (r.ok && !id && newId) redirect(`/settings/roles/${newId}`);
+  return r;
+}
+
+export async function deleteRoleAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const r = await run(async () => {
+    await requirePermission("sys.settings.edit");
+    await deleteAccessRole(req(fd, "id"));
+    return "Access role deleted";
+  }, ["/settings"]);
+  if (r.ok) redirect("/settings");
+  return r;
 }
 
 export async function changeOwnPassword(_p: ActionState, fd: FormData): Promise<ActionState> {
@@ -71,7 +106,8 @@ export async function changeOwnPassword(_p: ActionState, fd: FormData): Promise<
     const next = req(fd, "next", "New password");
     if (!passwordPolicy.test(next)) throw new AppError(400, "WEAK", passwordPolicy.message);
     // Keep this session valid: the version only changes when an owner edits the user.
-    await db.user.update({ where: { id: me.id }, data: { passwordHash: await hashPassword(next) } });
+    if (await verifyPassword(next, user.passwordHash)) throw new AppError(400, "SAME", "Choose a password different from the current one");
+    await db.user.update({ where: { id: me.id }, data: { passwordHash: await hashPassword(next), mustChangePassword: false } });
     return "Password changed";
   });
 }

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { accountSums, naturalBalance } from "@/server/accounting/reports";
 import { can } from "@/lib/permissions";
 import { Money, PageHeader, Panel, Pill, T, td, tdNum } from "@/components/page";
@@ -13,10 +13,10 @@ export const metadata = { title: "Chart of accounts" };
 const TYPES = ["ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE"] as const;
 
 export default async function AccountsPage() {
-  const user = await requireUser();
+  const user = await requireArea("acc.accounts");
   const [sums, all] = await Promise.all([accountSums({}), db.account.findMany({ select: { id: true, active: true, systemKey: true } })]);
   const meta = new Map(all.map((a) => [a.id, a]));
-  const writable = can(user.role, "accounting.write");
+  const writable = can(user, "acc.accounts.edit");
   return (
     <>
       <PageHeader title="Chart of accounts" description="Balances include all posted entries. System accounts are used by automatic postings and cannot be disabled." />

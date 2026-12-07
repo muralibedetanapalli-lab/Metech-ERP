@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/server/db";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { can } from "@/lib/permissions";
 import { Empty, PageHeader, Pill, T, td } from "@/components/page";
 import { NativeSelect } from "@/components/forms";
@@ -29,7 +29,7 @@ const PAGE = 50;
 
 export default async function ContactsPage({ searchParams }: { searchParams: Promise<{ q?: string; f?: string; page?: string; archived?: string }> }) {
   const sp = await searchParams;
-  const user = await requireUser();
+  const user = await requireArea("crm.contacts");
   const filter = FILTERS[sp.f ?? "all"] ?? FILTERS.all;
   const page = Math.max(1, Number(sp.page) || 1);
   const q = sp.q?.trim();
@@ -48,7 +48,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
   const qs = (p: number) => `?${new URLSearchParams({ ...(q ? { q } : {}), ...(sp.f ? { f: sp.f } : {}), page: String(p) })}`;
   return (
     <>
-      <PageHeader title="Contacts & companies" description={`${total} records · includes shops, owners, dealers, riders and customers synced from Dukaan Express`} actions={can(user.role, "crm.write") && <NewPartyDialog action={createParty} orgs={orgs} />} />
+      <PageHeader title="Contacts & companies" description={`${total} records · includes shops, owners, dealers, riders and customers synced from Dukaan Express`} actions={can(user, "crm.contacts.edit") && <NewPartyDialog action={createParty} orgs={orgs} />} />
       <form className="mb-4 flex flex-wrap gap-2">
         <Input name="q" defaultValue={q} placeholder="Search name, email, phone, GSTIN, tag" className="max-w-xs" />
         <NativeSelect name="f" defaultValue={sp.f ?? "all"} className="w-48">

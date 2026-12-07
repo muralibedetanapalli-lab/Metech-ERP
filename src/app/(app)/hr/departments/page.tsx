@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/server/db";
-import { requireHr } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { can } from "@/lib/permissions";
 import { Empty, Money, PageHeader, Panel, Pill } from "@/components/page";
 import { ActionForm, Field, SelectField, SubmitButton } from "@/components/forms";
@@ -9,7 +9,7 @@ import { deleteDepartmentAction, saveDepartmentAction } from "../actions";
 export const metadata = { title: "Departments" };
 
 export default async function DepartmentsPage() {
-  const user = await requireHr();
+  const user = await requireArea("hr.departments");
   const [departments, employees] = await Promise.all([
     db.department.findMany({
       include: { head: { select: { id: true, name: true } }, employees: { where: { active: true }, select: { id: true, name: true, designation: true, monthlyCtc: true }, orderBy: { name: "asc" } } },
@@ -18,7 +18,7 @@ export default async function DepartmentsPage() {
     db.employee.findMany({ where: { active: true }, select: { id: true, name: true, code: true, departmentId: true }, orderBy: { name: "asc" } }),
   ]);
   const unassigned = employees.filter((e) => !e.departmentId);
-  const writable = can(user.role, "hr.write");
+  const writable = can(user, "hr.departments.edit");
   const heads = employees.map((e) => ({ value: e.id, label: `${e.name} (${e.code})` }));
   return (
     <>

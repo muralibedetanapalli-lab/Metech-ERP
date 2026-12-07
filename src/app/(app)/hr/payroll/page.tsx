@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { db } from "@/server/db";
-import { requireHr } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { computePayslip } from "@/server/erp/payroll";
 import { monthRegister } from "@/server/hr/attendance";
 import { can } from "@/lib/permissions";
@@ -20,7 +21,8 @@ function lastMonth() {
 }
 
 export default async function PayrollPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
-  const user = await requireHr();
+  const user = await requireArea("hr.payroll");
+  if (!can(user, "hr.salaries")) redirect("/?denied=hr.payroll");
   const sp = await searchParams;
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : lastMonth();
   const [employees, runs, done] = await Promise.all([
@@ -124,13 +126,13 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
               </td>
             </tr>
           </T>
-          {can(user.role, "accounting.write") ? (
+          {can(user, "hr.payroll.edit") ? (
             <ActionForm action={payrollAction} className="mt-4 flex items-end gap-2">
               <Field label="Month" name="period" type="month" defaultValue={month} required />
               <SubmitButton>Generate payslips & post</SubmitButton>
             </ActionForm>
           ) : (
-            <p className="mt-3 text-xs text-muted-foreground">An owner or accountant posts payroll.</p>
+            <p className="mt-3 text-xs text-muted-foreground">Posting payroll needs Payroll: edit in your access role.</p>
           )}
         </Panel>
       )}

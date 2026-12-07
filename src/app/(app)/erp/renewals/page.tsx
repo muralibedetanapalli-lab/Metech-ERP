@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/server/db";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { lookups } from "@/server/lookups";
 import { can } from "@/lib/permissions";
 import { todayIso } from "@/lib/dates";
@@ -20,7 +20,7 @@ const VIEWS = [
 ] as const;
 
 export default async function RenewalsPage({ searchParams }: { searchParams: Promise<{ view?: string; category?: string; project?: string }> }) {
-  const user = await requireUser();
+  const user = await requireArea("erp.renewals");
   const sp = await searchParams;
   const view = VIEWS.some(([v]) => v === sp.view) ? sp.view! : "active";
   const category = sp.category && sp.category in RENEWAL_CATEGORIES ? (sp.category as RenewalCategory) : undefined;
@@ -126,7 +126,7 @@ export default async function RenewalsPage({ searchParams }: { searchParams: Pro
         </T>
       )}
 
-      {can(user.role, "erp.write") && (
+      {can(user, "erp.renewals.edit") && (
         <Panel title="Add a renewal" className="mt-6">
           <ActionForm action={saveRenewal} className="grid gap-3 md:grid-cols-4">
             <RenewalFields d={{ startDate: today }} vendors={vendors} projects={projects} accounts={accounts.filter((a) => a.type === "EXPENSE")} />

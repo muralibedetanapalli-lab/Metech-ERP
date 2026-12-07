@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/server/db";
-import { requireHr } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { can } from "@/lib/permissions";
 import { todayIso } from "@/lib/dates";
 import { EMPLOYMENT_TYPES, type EmploymentType } from "@/lib/hr";
@@ -14,7 +14,7 @@ import { saveEmployeeAction } from "../actions";
 export const metadata = { title: "Employees" };
 
 export default async function EmployeesPage({ searchParams }: { searchParams: Promise<{ q?: string; dept?: string; show?: string }> }) {
-  const user = await requireHr();
+  const user = await requireArea("hr.employees");
   const sp = await searchParams;
   const q = sp.q?.trim();
   const [employees, departments, managers] = await Promise.all([
@@ -30,7 +30,8 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
     db.department.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     db.employee.findMany({ where: { active: true }, select: { id: true, name: true, code: true }, orderBy: { name: "asc" } }),
   ]);
-  const writable = can(user.role, "hr.write");
+  const writable = can(user, "hr.employees.edit");
+  const salaries = can(user, "hr.salaries");
   return (
     <>
       <PageHeader title="Employees" description="Everyone on the payroll: job, reporting line, personal details, salary and their self-service login." />
@@ -54,7 +55,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
       {employees.length === 0 ? (
         <Empty>No employees match.</Empty>
       ) : (
-        <T head={["Employee", "Department", "Reports to", "Type", "Joined", "Login", <span key="c" className="block text-right">Monthly CTC</span>]}>
+        <T head={["Employee", "Department", "Reports to", "Type", "Joined", "Login", ...(salaries ? [<span key="c" className="block text-right">Monthly CTC</span>] : [])]}>
           {employees.map((e) => (
             <tr key={e.id} className={e.active ? "hover:bg-muted/30" : "opacity-50"}>
               <td className={td}>
@@ -72,9 +73,11 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
               <td className={td}>{EMPLOYMENT_TYPES[e.employmentType as EmploymentType] ?? e.employmentType}</td>
               <td className={td}>{fmtDate(e.joinDate)}</td>
               <td className={td}>{e.user ? <Pill tone="green">yes</Pill> : <span className="text-xs text-muted-foreground">no</span>}</td>
-              <td className={tdNum}>
-                <Money value={e.monthlyCtc} />
-              </td>
+              {salaries && (
+                <td className={tdNum}>
+                  <Money value={e.monthlyCtc} />
+                </td>
+              )}
             </tr>
           ))}
         </T>
@@ -82,12 +85,21 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
       {writable && (
         <Panel title="Add employee" className="mt-6">
           <ActionForm action={saveEmployeeAction} className="grid gap-3 md:grid-cols-4">
-            <EmployeeFields d={{ joinDate: todayIso() }} departments={departments} managers={managers} />
+            <EmployeeFields d={{ joinDate: todayIso() }} departments={departments} managers={managers} salaries={salaries} />
+            <label className="flex items-start gap-2 rounded-lg border bg-muted/30 p-3 text-sm md:col-span-4">
+              <input type="checkbox" name="sendWelcome" defaultChecked className="mt-0.5" />
+              <span>
+                <span className="font-medium">Create their login and send a welcome email</span>
+                <span className="block text-xs text-muted-foreground">
+                  Goes to the work email above with a warm welcome, their sign-in link and a temporary password. They set their own password the first time they sign in.
+                </span>
+              </span>
+            </label>
             <div className="md:col-span-4">
               <SubmitButton>Add employee</SubmitButton>
             </div>
           </ActionForm>
-          <p className="mt-2 text-xs text-muted-foreground">After adding, open the employee to give them a login for check-in, leave and payslips.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Without the welcome email, open the employee later to give them a login for check-in, leave and payslips.</p>
         </Panel>
       )}
     </>

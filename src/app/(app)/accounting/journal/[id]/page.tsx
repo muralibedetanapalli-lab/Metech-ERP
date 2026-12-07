@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
 import { db } from "@/server/db";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { dukaanAdminUrl } from "@/server/dukaan/sync";
 import { can } from "@/lib/permissions";
 import { Money, PageHeader, Pill, T, fmtDate, td, tdNum } from "@/components/page";
@@ -13,7 +13,7 @@ import { voidJournal } from "../../actions";
 
 export default async function EntryPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const user = await requireUser();
+  const user = await requireArea("acc.journal");
   const e = await db.journalEntry.findUnique({
     where: { id },
     include: {
@@ -87,7 +87,7 @@ export default async function EntryPage({ params }: { params: Promise<{ id: stri
           </td>
         </tr>
       </T>
-      {can(user.role, "accounting.write") && !e.voided && ["MANUAL", "OPENING", "DUKAAN"].includes(e.source) && (
+      {can(user, "acc.journal.edit") && !e.voided && ["MANUAL", "OPENING", "DUKAAN"].includes(e.source) && (
         <ActionForm action={voidJournal} className="mt-6 flex max-w-lg gap-2">
           <input type="hidden" name="id" value={e.id} />
           <Input name="reason" placeholder="Reason for voiding" required />

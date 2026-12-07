@@ -19,7 +19,7 @@ const paths = (id: string) => [`/erp/projects/${id}`, "/erp/projects", "/reports
 export async function updateProject(_p: ActionState, fd: FormData): Promise<ActionState> {
   const id = req(fd, "id");
   return run(async () => {
-    await requirePermission("erp.write");
+    await requirePermission("erp.projects.edit");
     const start = str(fd, "startDate");
     const end = str(fd, "endDate");
     const current = await db.costCentre.findUniqueOrThrow({ where: { id }, select: { kind: true } });
@@ -58,7 +58,7 @@ function checkUrl(raw: string) {
 export async function saveConnection(_p: ActionState, fd: FormData): Promise<ActionState> {
   const id = req(fd, "id");
   return run(async () => {
-    await requirePermission("admin");
+    await requirePermission("sys.settings.edit");
     const p = await db.costCentre.findUniqueOrThrow({ where: { id } });
     if (p.connector === "DUKAAN") {
       await db.costCentre.update({ where: { id }, data: { syncEnabled: fd.get("syncEnabled") === "on" } });
@@ -89,7 +89,7 @@ export async function saveConnection(_p: ActionState, fd: FormData): Promise<Act
 
 export async function testConnection(id: string): Promise<ActionState> {
   return run(async () => {
-    await requirePermission("dukaan.sync");
+    await requirePermission("sys.dukaan.edit");
     const p = await db.costCentre.findUniqueOrThrow({ where: { id } });
     if (p.connector !== "FEED_V1") throw new AppError(400, "NOT_FEED", "Only project-feed connections can be tested here");
     const page = zFeedPage.parse(await httpFeedFetcher(p)("parties?limit=1"));
@@ -99,7 +99,7 @@ export async function testConnection(id: string): Promise<ActionState> {
 
 export async function syncProjectNow(id: string): Promise<ActionState> {
   return run(async () => {
-    await requirePermission("dukaan.sync");
+    await requirePermission("sys.dukaan.edit");
     const r = await syncProject(id, "MANUAL");
     if (!r.ok) throw new AppError(502, "SYNC_FAILED", `Sync failed: ${r.error}`);
     return `Synced ${r.parties} contacts and ${r.events} events (${r.posted} booked, ${r.skipped} already booked or no effect)`;
@@ -108,7 +108,7 @@ export async function syncProjectNow(id: string): Promise<ActionState> {
 
 /** Read the project's feeds again from the start; events already applied are skipped by their id. */
 export async function resetFeed(fd: FormData) {
-  await requirePermission("admin");
+  await requirePermission("sys.settings.edit");
   const id = req(fd, "id");
   await resetFeedCursors(id);
   revalidatePath(`/erp/projects/${id}`);

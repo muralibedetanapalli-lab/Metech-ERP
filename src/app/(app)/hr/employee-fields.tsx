@@ -31,7 +31,7 @@ export type EmployeeDefaults = Partial<{
 const rupees = (p?: number) => (p ? String(p / 100) : "");
 
 /** Fields shared by "add employee" and the employee's details form. */
-export function EmployeeFields({ d = {}, departments, managers, edit = false }: { d?: EmployeeDefaults; departments: Opt[]; managers: Opt[]; edit?: boolean }) {
+export function EmployeeFields({ d = {}, departments, managers, edit = false, salaries = true }: { d?: EmployeeDefaults; departments: Opt[]; managers: Opt[]; edit?: boolean; salaries?: boolean }) {
   return (
     <>
       <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground md:col-span-4">Job</div>
@@ -52,7 +52,9 @@ export function EmployeeFields({ d = {}, departments, managers, edit = false }: 
       <TextareaField label="Address" name="address" defaultValue={d.address ?? ""} className="md:col-span-2" rows={2} />
       <Field label="Emergency contact" name="emergencyContact" defaultValue={d.emergencyContact ?? ""} placeholder="Name, relation, phone" className="md:col-span-2" />
 
-      <div className="mt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground md:col-span-4">Salary & bank (private to HR and accounts)</div>
+      {salaries && (
+        <>
+      <div className="mt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground md:col-span-4">Salary & bank (private)</div>
       <Field label="Basic / month (₹)" name="basic" inputMode="decimal" required defaultValue={rupees(d.basic)} />
       <Field label="HRA / month (₹)" name="hra" inputMode="decimal" defaultValue={rupees(d.hra)} />
       <Field label="Other allowances (₹)" name="otherAllow" inputMode="decimal" defaultValue={rupees(d.otherAllow)} />
@@ -62,6 +64,8 @@ export function EmployeeFields({ d = {}, departments, managers, edit = false }: 
       <Field label="PAN" name="pan" defaultValue={d.pan ?? ""} />
       <Field label="Bank account no." name="bankAccount" defaultValue={d.bankAccount ?? ""} />
       <Field label="IFSC" name="bankIfsc" defaultValue={d.bankIfsc ?? ""} />
+        </>
+      )}
       {edit && (
         <label className="flex items-center gap-2 self-end pb-2 text-sm">
           <input type="checkbox" name="active" defaultChecked={d.active ?? true} /> Active

@@ -1,5 +1,5 @@
 import { db } from "@/server/db";
-import { requirePermission } from "@/server/auth/session";
+import { requirePage } from "@/server/auth/session";
 import { lookups } from "@/server/lookups";
 import { PageHeader } from "@/components/page";
 import { todayIso } from "@/lib/dates";
@@ -16,8 +16,8 @@ const HELP: Record<DocType, string> = {
 
 export default async function NewInvoicePage({ searchParams }: { searchParams: Promise<{ kind?: string; partyId?: string; doc?: string; from?: string }> }) {
   const sp = await searchParams;
-  await requirePermission("accounting.write");
   const kind = sp.kind === "PURCHASE" ? "PURCHASE" : "SALES";
+  await requirePage(kind === "SALES" ? "acc.sales.edit" : "acc.purchase.edit");
   const docType = DOC_TYPES.includes(sp.doc as DocType) ? (sp.doc as DocType) : "INVOICE";
   const note = docType !== "INVOICE";
   const [parties, accounts, items, costCentres, company, sources] = await Promise.all([

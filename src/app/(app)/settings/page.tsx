@@ -1,6 +1,9 @@
 import { db } from "@/server/db";
 import { requireUser } from "@/server/auth/session";
-import { can, ROLE_LABEL, ROLES } from "@/lib/permissions";
+import Link from "next/link";
+import { can, summarise } from "@/lib/permissions";
+import { listAccessRoles, sortRoles } from "@/server/auth/access-roles";
+import { Button } from "@/components/ui/button";
 import { GST_STATES } from "@/lib/gst";
 import { PageHeader, Panel, Pill, T, fmtDate, td } from "@/components/page";
 import { ActionForm, Field, NativeSelect, SelectField, SubmitButton } from "@/components/forms";
@@ -11,9 +14,15 @@ export const metadata = { title: "Settings & users" };
 
 export default async function SettingsPage() {
   const user = await requireUser();
-  const admin = can(user.role, "admin");
-  const [company, users] = await Promise.all([db.companySettings.upsert({ where: { id: "company" }, create: {}, update: {} }), admin ? db.user.findMany({ orderBy: { createdAt: "asc" } }) : []]);
-  const roleOptions = ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }));
+  const admin = can(user, "sys.settings.edit");
+  const [company, users, roleRows] = await Promise.all([
+    db.companySettings.upsert({ where: { id: "company" }, create: {}, update: {} }),
+    admin ? db.user.findMany({ orderBy: { createdAt: "asc" }, include: { employee: { select: { id: true, designation: true } } } }) : [],
+    admin ? listAccessRoles() : [],
+  ]);
+  const roles = sortRoles(roleRows);
+  // Only an owner can hand out the Owner role.
+  const roleOptions = roles.filter((r) => r.key !== "OWNER" || user.role === "OWNER").map((r) => ({ value: r.id, label: r.name }));
   return (
     <>
       <PageHeader title="Settings & users" />
@@ -37,22 +46,34 @@ export default async function SettingsPage() {
           </Panel>
         )}
         {admin && (
-          <Panel title="Users & roles">
+          <Panel title="Users">
             <p className="mb-3 text-sm text-muted-foreground">
-              Owner: everything. Accountant: accounting, ERP and Dukaan sync. Sales: CRM. Viewer: read-only. Changing a role, deactivating or resetting a password signs the user out everywhere.
+              Each user has one access role, which decides the screens they see and what they can change. Changing a user&apos;s role, deactivating them or resetting their password signs them out everywhere.
             </p>
-            <T head={["User", "Role", "Active", "Reset password", "Last login", ""]}>
+            <T head={["User", "Access role", "Active", "Reset password", "Last login", ""]}>
               {users.map((u) => (
                 <tr key={u.id}>
                   <td className={td}>
-                    <div className="font-medium">{u.name}</div>
-                    <div className="text-xs text-muted-foreground">{u.email}</div>
+                    <div className="font-medium">
+                      {u.employee ? (
+                        <Link href={`/hr/employees/${u.employee.id}`} className="hover:underline">
+                          {u.name}
+                        </Link>
+                      ) : (
+                        u.name
+                      )}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {u.email}
+                      {u.employee?.designation && ` · ${u.employee.designation}`}
+                    </div>
                   </td>
                   <td className={td} colSpan={4}>
-                    <ActionForm action={updateUser} resetOnSuccess={false} className="grid grid-cols-[160px_60px_1fr_120px_auto] items-center gap-2">
+                    <ActionForm action={updateUser} resetOnSuccess={false} className="grid grid-cols-[200px_60px_1fr_120px_auto] items-center gap-2">
                       <input type="hidden" name="id" value={u.id} />
-                      <NativeSelect name="role" defaultValue={u.role}>
-                        {roleOptions.map((o) => (
+                      <NativeSelect name="accessRoleId" defaultValue={u.accessRoleId ?? ""}>
+                        {!u.accessRoleId && <option value="">—</option>}
+                        {(u.role === "OWNER" && user.role !== "OWNER" ? roles.filter((r) => r.key === "OWNER").map((r) => ({ value: r.id, label: r.name })) : roleOptions).map((o) => (
                           <option key={o.value} value={o.value}>
                             {o.label}
                           </option>
@@ -73,12 +94,43 @@ export default async function SettingsPage() {
             <ActionForm action={createUser} className="mt-4 grid gap-3 border-t pt-4 md:grid-cols-5">
               <Field label="Name" name="name" required />
               <Field label="Email" name="email" type="email" required />
-              <SelectField label="Role" name="role" defaultValue="VIEWER" options={roleOptions} />
+              <SelectField label="Access role" name="accessRoleId" defaultValue={roles.find((r) => r.key === "VIEWER")?.id} options={roleOptions} />
               <Field label="Password" name="password" type="password" required autoComplete="new-password" />
               <div className="self-end">
                 <SubmitButton>Add user</SubmitButton>
               </div>
             </ActionForm>
+            <p className="mt-2 text-xs text-muted-foreground">Employees get their logins from HRMS → Employees; their role defaults to the one set for their designation below.</p>
+          </Panel>
+        )}
+        {admin && (
+          <Panel
+            title="Access roles"
+            actions={
+              <Button size="sm" asChild>
+                <Link href="/settings/roles/new">New role</Link>
+              </Button>
+            }
+          >
+            <p className="mb-3 text-sm text-muted-foreground">
+              A role grants each screen <b>no access</b>, <b>view</b> or <b>edit</b>, e.g. a Head of Sales gets all of CRM, a Head of Accounts all of Accounting. Change a role and everyone with it gets the new access straight away.
+            </p>
+            <T head={["Role", "Access", "Designations", <span key="u" className="block text-right">Users</span>]}>
+              {roles.map((r) => (
+                <tr key={r.id}>
+                  <td className={td}>
+                    <Link href={`/settings/roles/${r.id}`} className="font-medium text-primary hover:underline">
+                      {r.name}
+                    </Link>
+                    {r.key && <span className="ml-2 text-xs text-muted-foreground">built-in</span>}
+                    {r.description && <div className="text-xs text-muted-foreground">{r.description}</div>}
+                  </td>
+                  <td className={`${td} text-xs`}>{summarise(r.permissions)}</td>
+                  <td className={`${td} text-xs text-muted-foreground`}>{r.designations.join(", ") || "—"}</td>
+                  <td className={`${td} text-right`}>{r._count.users}</td>
+                </tr>
+              ))}
+            </T>
           </Panel>
         )}
         <Panel title="Change your password">

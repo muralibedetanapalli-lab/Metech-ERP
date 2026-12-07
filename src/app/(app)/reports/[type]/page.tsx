@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { REPORT_TITLES, REPORT_TYPES, buildReport, type ReportType } from "@/server/accounting/reports";
 import { dateRange } from "@/lib/dates";
 import { PageHeader, ReportView } from "@/components/page";
@@ -14,7 +14,7 @@ export async function generateMetadata({ params }: { params: Promise<{ type: str
 export default async function ReportPage({ params, searchParams }: { params: Promise<{ type: string }>; searchParams: Promise<{ from?: string; to?: string }> }) {
   const { type } = await params;
   const sp = await searchParams;
-  await requireUser();
+  await requireArea("acc.reports");
   if (!REPORT_TYPES.includes(type as ReportType)) notFound();
   const r = dateRange(sp);
   const table = await buildReport(type as ReportType, r.from, r.to);

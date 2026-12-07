@@ -42,7 +42,7 @@ export async function saveRenewal(_p: ActionState, fd: FormData): Promise<Action
   const id = str(fd, "id");
   let newId = "";
   const r = await run(async () => {
-    await requirePermission("erp.write");
+    await requirePermission("erp.renewals.edit");
     if (id) {
       await updateRenewal(id, fromForm(fd));
       return "Saved";
@@ -57,7 +57,8 @@ export async function renewAction(_p: ActionState, fd: FormData): Promise<Action
   const id = req(fd, "id");
   return run(async () => {
     const book = fd.get("bookExpense") === "on";
-    const user = await requirePermission(book ? "accounting.write" : "erp.write");
+    const user = await requirePermission("erp.renewals.edit");
+    if (book) await requirePermission("acc.expenses.edit");
     const next = str(fd, "newRenewalDate");
     const r = await renew(
       id,
@@ -80,7 +81,7 @@ export async function renewAction(_p: ActionState, fd: FormData): Promise<Action
 export async function setStatusAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const id = req(fd, "id");
   return run(async () => {
-    await requirePermission("erp.write");
+    await requirePermission("erp.renewals.edit");
     const status = req(fd, "status") === "CANCELLED" ? "CANCELLED" : "ACTIVE";
     await setRenewalStatus(id, status);
     return status === "CANCELLED" ? "Marked as cancelled (not renewing)" : "Reactivated";
@@ -89,7 +90,7 @@ export async function setStatusAction(_p: ActionState, fd: FormData): Promise<Ac
 
 export async function deleteAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const r = await run(async () => {
-    await requirePermission("erp.write");
+    await requirePermission("erp.renewals.edit");
     await deleteRenewal(req(fd, "id"));
   }, PATHS);
   if (r.ok) redirect("/erp/renewals");

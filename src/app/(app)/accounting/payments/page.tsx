@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/server/db";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { lookups } from "@/server/lookups";
 import { can } from "@/lib/permissions";
 import { todayIso } from "@/lib/dates";
@@ -11,8 +11,8 @@ export const metadata = { title: "Receipts & payments" };
 
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<{ kind?: string; partyId?: string; invoiceId?: string }> }) {
   const sp = await searchParams;
-  const user = await requireUser();
-  const writable = can(user.role, "accounting.write");
+  const user = await requireArea("acc.payments");
+  const writable = can(user, "acc.payments.edit");
   const [payments, parties, banks, accounts, open] = await Promise.all([
     db.payment.findMany({ include: { party: { select: { id: true, name: true } }, bankAccount: { select: { name: true } }, allocations: { include: { invoice: { select: { number: true } } } } }, orderBy: [{ date: "desc" }, { number: "desc" }], take: 200 }),
     writable ? lookups.parties() : [],

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/server/db";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { can } from "@/lib/permissions";
 import { dateRange } from "@/lib/dates";
 import { Empty, Money, PageHeader, Pill, T, fmtDate, td, tdNum } from "@/components/page";
@@ -16,7 +16,7 @@ const SOURCES = ["MANUAL", "SALES_INVOICE", "PURCHASE_INVOICE", "RECEIPT", "PAYM
 
 export default async function JournalPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; source?: string; q?: string }> }) {
   const sp = await searchParams;
-  const user = await requireUser();
+  const user = await requireArea("acc.journal");
   const r = dateRange(sp);
   const where: Prisma.JournalEntryWhereInput = {
     date: { gte: r.from, lte: r.to },
@@ -30,7 +30,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
         title="Journal"
         description="Every posting in the books — from invoices, payments, expenses, the Dukaan sync and manual entries"
         actions={
-          can(user.role, "accounting.write") && (
+          can(user, "acc.journal.edit") && (
             <Button asChild>
               <Link href="/accounting/journal/new">
                 <Plus /> Manual entry

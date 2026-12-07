@@ -1,5 +1,5 @@
 import { db } from "@/server/db";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { can } from "@/lib/permissions";
 import { GST_RATES_BPS } from "@/lib/gst";
 import { Empty, Money, PageHeader, Panel, Pill, T, td, tdNum } from "@/components/page";
@@ -10,8 +10,8 @@ import { adjustStock, saveItem } from "../actions";
 export const metadata = { title: "Items & inventory" };
 
 export default async function ItemsPage() {
-  const user = await requireUser();
-  const writable = can(user.role, "erp.write");
+  const user = await requireArea("erp.items");
+  const writable = can(user, "erp.items.edit");
   const items = await db.item.findMany({ orderBy: { name: "asc" } });
   const stockValue = items.reduce((s, i) => s + (i.trackStock ? Math.round(i.stock * i.purchasePrice) : 0), 0);
   return (

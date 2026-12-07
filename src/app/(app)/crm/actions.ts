@@ -4,7 +4,9 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/server/db";
-import { requirePermission } from "@/server/auth/session";
+import { requireAnyPermission, requirePermission } from "@/server/auth/session";
+import { assertDealInScope, assertTaskInScope } from "@/server/crm/scope";
+import { can } from "@/lib/permissions";
 import { req, run, str } from "@/server/action";
 import { AppError } from "@/server/errors";
 import { isValidGstin } from "@/lib/gst";
@@ -36,7 +38,7 @@ function partyData(fd: FormData) {
 export async function createParty(_p: ActionState, fd: FormData): Promise<ActionState> {
   let id = "";
   const r = await run(async () => {
-    await requirePermission("crm.write");
+    await requirePermission("crm.contacts.edit");
     id = (await db.party.create({ data: partyData(fd) })).id;
   }, ["/crm/contacts"]);
   if (r.ok && fd.get("open") === "1") redirect(`/crm/contacts/${id}`);
@@ -45,7 +47,7 @@ export async function createParty(_p: ActionState, fd: FormData): Promise<Action
 
 export async function updateParty(_p: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    await requirePermission("crm.write");
+    await requirePermission("crm.contacts.edit");
     const id = req(fd, "id");
     const existing = await db.party.findUniqueOrThrow({ where: { id } });
     const data = partyData(fd);
@@ -67,7 +69,7 @@ const zActivity = z.object({
 
 export async function addActivity(_p: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    const user = await requirePermission("crm.write");
+    const user = await requireAnyPermission("crm.tasks.edit", "crm.contacts.edit", "crm.leads.edit", "crm.deals.edit");
     const a = zActivity.parse({
       type: str(fd, "type") ?? "NOTE",
       subject: str(fd, "subject") ?? (str(fd, "body")?.slice(0, 80) || ""),
@@ -77,6 +79,7 @@ export async function addActivity(_p: ActionState, fd: FormData): Promise<Action
       assigneeId: str(fd, "assigneeId") ?? user.id,
       dueAt: str(fd, "dueAt"),
     });
+    if (a.dealId) await assertDealInScope(user, a.dealId);
     const isNote = a.type === "NOTE" || (!a.dueAt && (a.type === "CALL" || a.type === "MEETING" || a.type === "EMAIL"));
     await db.activity.create({
       data: {
@@ -93,8 +96,9 @@ export async function addActivity(_p: ActionState, fd: FormData): Promise<Action
 }
 
 export async function toggleActivity(fd: FormData) {
-  await requirePermission("crm.write");
+  const user = await requireAnyPermission("crm.tasks.edit", "crm.contacts.edit", "crm.leads.edit", "crm.deals.edit");
   const id = req(fd, "id");
+  await assertTaskInScope(user, id);
   const a = await db.activity.findUniqueOrThrow({ where: { id } });
   await db.activity.update({ where: { id }, data: { doneAt: a.doneAt ? null : new Date() } });
   revalidatePath("/crm/tasks");
@@ -104,11 +108,14 @@ export async function toggleActivity(fd: FormData) {
 
 export async function createDeal(_p: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    const user = await requirePermission("crm.write");
+    const user = await requireAnyPermission("crm.deals.edit", "crm.leads.edit");
     let partyId = str(fd, "partyId");
     const newCompany = str(fd, "newCompany");
     if (!partyId && newCompany) partyId = (await db.party.create({ data: { kind: "ORGANIZATION", name: newCompany, tags: ["lead"] } })).id;
-    const stageId = str(fd, "stageId") ?? (await db.pipelineStage.findFirstOrThrow({ orderBy: { sortOrder: "asc" } })).id;
+    const stage = await db.pipelineStage.findFirstOrThrow({ where: str(fd, "stageId") ? { id: str(fd, "stageId")! } : {}, orderBy: { sortOrder: "asc" } });
+    // Lead stages need Leads: edit, pipeline stages Deals: edit.
+    if (!can(user, stage.isLead ? "crm.leads.edit" : "crm.deals.edit")) throw new AppError(403, "FORBIDDEN", stage.isLead ? "Your access role can't add leads." : "Your access role can't add deals.");
+    const stageId = stage.id;
     await db.deal.create({
       data: {
         title: req(fd, "title", "Title"),
@@ -125,9 +132,15 @@ export async function createDeal(_p: ActionState, fd: FormData): Promise<ActionS
 }
 
 export async function moveDeal(fd: FormData) {
-  await requirePermission("crm.write");
+  const user = await requireAnyPermission("crm.deals.edit", "crm.leads.edit");
   const id = req(fd, "id");
+  await assertDealInScope(user, id);
   const stage = await db.pipelineStage.findUniqueOrThrow({ where: { id: req(fd, "stageId") } });
+  // With only Leads: edit, a lead can be moved between lead stages or qualified into the pipeline, nothing after.
+  if (!can(user, "crm.deals.edit")) {
+    const current = await db.deal.findUniqueOrThrow({ where: { id }, select: { stage: { select: { isLead: true } } } });
+    if (!current.stage.isLead) throw new AppError(403, "FORBIDDEN", "Your access role can't move deals in the pipeline.");
+  }
   await db.deal.update({ where: { id }, data: { stageId: stage.id, closedAt: stage.outcome === "OPEN" ? null : new Date() } });
   revalidatePath("/crm/deals");
   revalidatePath("/crm/leads");

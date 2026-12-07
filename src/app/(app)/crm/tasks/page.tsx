@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { db } from "@/server/db";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { can } from "@/lib/permissions";
+import { crmScope } from "@/server/crm/scope";
 import { Empty, PageHeader, Panel, Pill, fmtDate } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { ActivityForm } from "../activity-form";
@@ -11,10 +12,11 @@ export const metadata = { title: "Tasks & follow-ups" };
 
 export default async function TasksPage({ searchParams }: { searchParams: Promise<{ mine?: string; done?: string }> }) {
   const sp = await searchParams;
-  const user = await requireUser();
+  const user = await requireArea("crm.tasks");
+  const scope = crmScope(user);
   const [tasks, users, parties] = await Promise.all([
     db.activity.findMany({
-      where: { dueAt: { not: null }, doneAt: sp.done === "1" ? { not: null } : null, ...(sp.mine === "1" ? { assigneeId: user.id } : {}) },
+      where: { dueAt: { not: null }, doneAt: sp.done === "1" ? { not: null } : null, ...(sp.mine === "1" ? { assigneeId: user.id } : {}), ...scope.tasks },
       include: { party: { select: { id: true, name: true } }, deal: { select: { title: true } }, assignee: { select: { name: true } } },
       orderBy: { dueAt: sp.done === "1" ? "desc" : "asc" },
       take: 200,
@@ -30,7 +32,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     { label: "Upcoming", items: tasks.filter((t) => !t.doneAt && t.dueAt! >= endOfToday) },
     { label: "Completed", items: tasks.filter((t) => t.doneAt) },
   ].filter((g) => g.items.length);
-  const writable = can(user.role, "crm.write");
+  const writable = can(user, "crm.tasks.edit");
   return (
     <>
       <PageHeader
@@ -38,9 +40,11 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         description="Reminders for calls, meetings and follow-ups across contacts and deals"
         actions={
           <>
-            <Button variant={sp.mine === "1" ? "default" : "outline"} size="sm" asChild>
-              <Link href={sp.mine === "1" ? "/crm/tasks" : "/crm/tasks?mine=1"}>Only mine</Link>
-            </Button>
+            {!scope.own && (
+              <Button variant={sp.mine === "1" ? "default" : "outline"} size="sm" asChild>
+                <Link href={sp.mine === "1" ? "/crm/tasks" : "/crm/tasks?mine=1"}>Only mine</Link>
+              </Button>
+            )}
             <Button variant={sp.done === "1" ? "default" : "outline"} size="sm" asChild>
               <Link href={sp.done === "1" ? "/crm/tasks" : "/crm/tasks?done=1"}>Completed</Link>
             </Button>

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/server/db";
-import { requirePermission } from "@/server/auth/session";
+import { requirePage } from "@/server/auth/session";
 import { lookups } from "@/server/lookups";
 import { Money, PageHeader, Panel, Pill, T, fmtDate, isoDate, td } from "@/components/page";
 import { ActionForm, SubmitButton } from "@/components/forms";
@@ -13,7 +13,7 @@ export const metadata = { title: "Edit expense" };
 
 export default async function EditExpensePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  await requirePermission("accounting.write");
+  await requirePage("acc.expenses.edit");
   const e = await db.expense.findUnique({ where: { id } });
   if (!e) notFound();
   const [accounts, banks, parties, centres, synced, history, renewal] = await Promise.all([

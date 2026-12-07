@@ -1,13 +1,14 @@
 import { db } from "@/server/db";
 import { requireSelf } from "@/server/auth/session";
-import { workRules, monthRegister } from "@/server/hr/attendance";
+import { dailyBoard, workRules, monthRegister } from "@/server/hr/attendance";
+import { teamIds } from "@/server/hr/team";
 import { leaveBalances } from "@/server/hr/leave";
 import { todayIso } from "@/lib/dates";
 import { fmtHalfDays, fmtMinutes, fmtTime, isLate, workedMinutes } from "@/lib/hr";
 import { Empty, Money, PageHeader, Panel, Pill, T, fmtDate, td, tdNum } from "@/components/page";
 import { ActionForm, Field, SelectField, SubmitButton, TextareaField } from "@/components/forms";
 import { Balances, MonthCalendar, SummaryLine, leaveTone } from "../hr/register";
-import { applyLeaveAction, cancelMyLeaveAction, changeMyPasswordAction, checkInAction, checkOutAction } from "./actions";
+import { applyLeaveAction, cancelMyLeaveAction, changeMyPasswordAction, checkInAction, checkOutAction, teamDecideLeaveAction } from "./actions";
 
 export const metadata = { title: "My workspace" };
 
@@ -35,6 +36,13 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
     db.holiday.findMany({ where: { date: { gte: new Date(`${today}T00:00:00Z`) } }, orderBy: { date: "asc" }, take: 6 }),
   ]);
   const summary = register.rows[0]?.summary;
+  const team = await teamIds(e.id);
+  const [teamBoard, teamPending] = team.length
+    ? await Promise.all([
+        dailyBoard(today, { employeeIds: team }),
+        db.leaveRequest.findMany({ where: { status: "PENDING", employeeId: { in: team } }, include: { employee: { select: { name: true } }, leaveType: { select: { name: true, paid: true } } }, orderBy: { fromDate: "asc" } }),
+      ])
+    : [null, []];
   const worked = att ? workedMinutes(att) : 0;
   return (
     <>
@@ -173,6 +181,69 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
             </T>
           )}
         </Panel>
+
+        {teamBoard && (
+          <Panel title={`My team (${team.length})`} className="lg:col-span-2">
+            <div className="grid gap-4 md:grid-cols-2">
+              <div>
+                <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Today</div>
+                <ul className="grid gap-1 text-sm">
+                  {teamBoard.rows.map((r) => (
+                    <li key={r.employee.id} className="flex justify-between gap-2">
+                      <span>{r.employee.name}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {r.leave ? (
+                          <Pill tone="blue">on leave</Pill>
+                        ) : r.attendance?.checkIn ? (
+                          <>
+                            in {fmtTime(r.attendance.checkIn)}
+                            {r.attendance.checkOut && ` · out ${fmtTime(r.attendance.checkOut)}`}
+                            {r.late && <span className="ml-1 text-amber-700">late</span>}
+                          </>
+                        ) : r.attendance ? (
+                          r.attendance.status.toLowerCase().replace("_", " ")
+                        ) : teamBoard.working ? (
+                          "not in yet"
+                        ) : (
+                          "off today"
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Leave waiting for you ({teamPending.length})</div>
+                {teamPending.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Nothing to approve.</p>
+                ) : (
+                  <ul className="grid gap-3 text-sm">
+                    {teamPending.map((r) => (
+                      <li key={r.id} className="grid gap-1">
+                        <span>
+                          <b>{r.employee.name}</b> · {r.leaveType.name}
+                          {!r.leaveType.paid && " (unpaid)"} · {fmtDate(r.fromDate)}
+                          {r.toDate.getTime() !== r.fromDate.getTime() && ` – ${fmtDate(r.toDate)}`} ({fmtHalfDays(r.halfDays)})
+                        </span>
+                        <span className="text-xs text-muted-foreground">{r.reason}</span>
+                        <ActionForm action={teamDecideLeaveAction} className="flex flex-wrap items-center gap-1">
+                          <input type="hidden" name="id" value={r.id} />
+                          <input name="note" placeholder="Note (needed to reject)" className="h-8 w-44 rounded-md border bg-background px-2 text-xs" />
+                          <button name="decision" value="approve" className="h-8 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90">
+                            Approve
+                          </button>
+                          <button name="decision" value="reject" className="h-8 rounded-md border px-3 text-xs font-medium hover:bg-muted">
+                            Reject
+                          </button>
+                        </ActionForm>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </Panel>
+        )}
 
         <Panel title="Change password">
           <ActionForm action={changeMyPasswordAction} className="grid gap-3 sm:grid-cols-2">

@@ -12,7 +12,7 @@ const PATHS = ["/integrations/dukaan", "/", "/crm/contacts", "/accounting/journa
 
 export async function syncNow(): Promise<ActionState> {
   return run(async () => {
-    await requirePermission("dukaan.sync");
+    await requirePermission("sys.dukaan.edit");
     if (!dukaanConfigured()) throw new AppError(400, "NOT_CONFIGURED", "Set DUKAAN_BASE_URL and DUKAAN_API_KEY in the server environment first");
     const r = await runDukaanSync("MANUAL");
     if (!r.ok) throw new AppError(502, "SYNC_FAILED", `Sync failed: ${r.error}`);
@@ -22,7 +22,7 @@ export async function syncNow(): Promise<ActionState> {
 
 export async function saveDukaanSettings(_p: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    await requirePermission("admin");
+    await requirePermission("sys.settings.edit");
     const bps = Number(str(fd, "commissionGstBps") ?? 0);
     if (!Number.isInteger(bps) || bps < 0 || bps > 2800) throw new AppError(400, "GST", "Commission GST must be 0–28%");
     await db.companySettings.upsert({
@@ -36,7 +36,7 @@ export async function saveDukaanSettings(_p: ActionState, fd: FormData): Promise
 
 /** Start the event feed again from the beginning (already-posted events are skipped by their source reference). */
 export async function resetCursor(fd: FormData) {
-  await requirePermission("admin");
+  await requirePermission("sys.settings.edit");
   const feed = req(fd, "feed");
   await db.syncCursor.deleteMany({ where: { feed } });
   revalidatePath("/integrations/dukaan");

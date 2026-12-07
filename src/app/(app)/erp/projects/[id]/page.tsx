@@ -2,7 +2,7 @@ import Link from "next/link";
 import { COMMON_KIND } from "@/lib/cost-centres";
 import { notFound } from "next/navigation";
 import { db } from "@/server/db";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { lookups } from "@/server/lookups";
 import { projectAccounts, projectCosting } from "@/server/projects/costing";
 import { projectConfigured } from "@/server/projects/sync";
@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 export default async function ProjectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string; to?: string }> }) {
   const { id } = await params;
-  const user = await requireUser();
+  const user = await requireArea("erp.projects");
   const p = await db.costCentre.findUnique({ where: { id } });
   if (!p) notFound();
   const r = dateRange(await searchParams, { from: fyStartIso() });
@@ -38,7 +38,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   ]);
   const x = costing.rows.find((row) => row.id === id);
   const project = p.kind === "PROJECT";
-  const admin = can(user.role, "admin");
+  const admin = can(user, "sys.settings.edit");
   const configured = projectConfigured(p);
   const income = accounts.filter((a) => a.type === "INCOME");
   const expense = accounts.filter((a) => a.type === "EXPENSE");
@@ -54,7 +54,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         }
         actions={
           <>
-            {p.connector && can(user.role, "dukaan.sync") && <ActionButton action={syncProjectNow.bind(null, p.id)} label="Sync now" disabled={!configured} />}
+            {p.connector && can(user, "sys.dukaan.edit") && <ActionButton action={syncProjectNow.bind(null, p.id)} label="Sync now" disabled={!configured} />}
             <Button variant="outline" asChild>
               <Link href={`/accounting/invoices/new?kind=SALES`}>New invoice</Link>
             </Button>
@@ -169,7 +169,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
                   </Pill>
                   {p.lastSyncAt && <span className="text-xs text-muted-foreground">Last sync {fmtDate(p.lastSyncAt)}</span>}
                   <span className="text-xs text-muted-foreground">{synced} events applied</span>
-                  {configured && can(user.role, "dukaan.sync") && <ActionButton action={testConnection.bind(null, p.id)} label="Test connection" icon="test" variant="outline" />}
+                  {configured && can(user, "sys.dukaan.edit") && <ActionButton action={testConnection.bind(null, p.id)} label="Test connection" icon="test" variant="outline" />}
                 </div>
                 {admin ? (
                   <ActionForm key={`${p.connector}|${p.baseUrl}|${p.bankAccountId}|${p.syncEnabled}|${p.apiKeyEnc ? 1 : 0}`} action={saveConnection} resetOnSuccess={false} className="grid gap-3 md:grid-cols-2">
@@ -228,7 +228,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           </Panel>
         )}
 
-        {can(user.role, "erp.write") && (
+        {can(user, "erp.projects.edit") && (
           <Panel title="Details">
             <ActionForm key={`${p.name}|${p.kind}|${p.active}|${p.budget}|${p.description}|${p.startDate?.getTime()}|${p.endDate?.getTime()}`} action={updateProject} resetOnSuccess={false} className="grid gap-3 md:grid-cols-3">
               <input type="hidden" name="id" value={p.id} />

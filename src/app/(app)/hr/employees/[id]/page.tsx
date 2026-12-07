@@ -1,17 +1,18 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/server/db";
-import { requireHr } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { monthRegister } from "@/server/hr/attendance";
 import { leaveBalances } from "@/server/hr/leave";
 import { can } from "@/lib/permissions";
 import { todayIso } from "@/lib/dates";
 import { fmtHalfDays } from "@/lib/hr";
 import { Empty, Money, PageHeader, Panel, Pill, T, fmtDate, isoDate, td, tdNum } from "@/components/page";
-import { ActionForm, Field, SubmitButton } from "@/components/forms";
+import { ActionForm, Field, SelectField, SubmitButton } from "@/components/forms";
+import { roleForDesignation, sortRoles } from "@/server/auth/access-roles";
 import { EmployeeFields } from "../../employee-fields";
 import { Balances, MonthCalendar, SummaryLine, leaveTone } from "../../register";
-import { giveLoginAction, removeLoginAction, saveEmployeeAction } from "../../actions";
+import { giveLoginAction, removeLoginAction, resendWelcomeAction, saveEmployeeAction } from "../../actions";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -21,10 +22,11 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 export default async function EmployeePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ month?: string }> }) {
   const { id } = await params;
-  const user = await requireHr();
+  const user = await requireArea("hr.employees");
+  const salaries = can(user, "hr.salaries");
   const e = await db.employee.findUnique({
     where: { id },
-    include: { department: true, manager: { select: { id: true, name: true } }, reports: { select: { id: true, name: true }, orderBy: { name: "asc" } }, user: { select: { email: true, role: true, active: true, lastLoginAt: true } } },
+    include: { department: true, manager: { select: { id: true, name: true } }, reports: { select: { id: true, name: true }, orderBy: { name: "asc" } }, user: { select: { email: true, role: true, active: true, lastLoginAt: true, accessRole: { select: { name: true } } } } },
   });
   if (!e) notFound();
   const sp = await searchParams;
@@ -35,10 +37,14 @@ export default async function EmployeePage({ params, searchParams }: { params: P
     monthRegister(month, { employeeIds: [e.id] }),
     leaveBalances(e.id, Number(month.slice(0, 4))),
     db.leaveRequest.findMany({ where: { employeeId: e.id }, include: { leaveType: { select: { name: true } } }, orderBy: { fromDate: "desc" }, take: 10 }),
-    db.payslip.findMany({ where: { employeeId: e.id }, orderBy: { period: "desc" }, take: 12 }),
+    salaries ? db.payslip.findMany({ where: { employeeId: e.id }, orderBy: { period: "desc" }, take: 12 }) : Promise.resolve([]),
   ]);
   const summary = register.rows[0]?.summary;
-  const writable = can(user.role, "hr.write");
+  const writable = can(user, "hr.employees.edit");
+  // Who manages users may pick the login's access role; HR otherwise gives self-service logins.
+  const pickRole = can(user, "sys.settings.edit");
+  const roles = pickRole ? sortRoles(await db.accessRole.findMany({ select: { id: true, key: true, name: true } })).filter((r) => r.key !== "OWNER" || user.role === "OWNER") : [];
+  const suggested = pickRole && !e.user ? await roleForDesignation(e.designation) : null;
   return (
     <>
       <PageHeader
@@ -106,27 +112,55 @@ export default async function EmployeePage({ params, searchParams }: { params: P
             <div className="grid gap-3 text-sm">
               <div>
                 {e.user.email} {e.user.active ? <Pill tone="green">active</Pill> : <Pill tone="red">off</Pill>}
-                {e.user.role !== "EMPLOYEE" && <span className="ml-2 text-xs text-muted-foreground">staff login ({e.user.role.toLowerCase()})</span>}
+                <span className="ml-2 text-xs text-muted-foreground">access: {e.user.accessRole?.name ?? e.user.role.toLowerCase()}</span>
               </div>
-              <div className="text-xs text-muted-foreground">Last sign-in: {e.user.lastLoginAt ? fmtDate(e.user.lastLoginAt) : "never"}</div>
+              <div className="text-xs text-muted-foreground">
+                Last sign-in: {e.user.lastLoginAt ? fmtDate(e.user.lastLoginAt) : "never"} · Welcome email: {e.welcomeSentAt ? fmtDate(e.welcomeSentAt) : "not sent"}
+              </div>
               {writable && (
-                <ActionForm action={removeLoginAction}>
-                  <input type="hidden" name="id" value={e.id} />
-                  <SubmitButton variant="outline" size="sm">
-                    Remove login
-                  </SubmitButton>
-                </ActionForm>
+                <div className="flex flex-wrap gap-2">
+                  {e.active && e.user.active && e.user.role !== "OWNER" && (e.user.role === "EMPLOYEE" || pickRole) && (
+                    <ActionForm action={resendWelcomeAction}>
+                      <input type="hidden" name="id" value={e.id} />
+                      <SubmitButton variant="outline" size="sm">
+                        {e.welcomeSentAt ? "Resend welcome email (new password)" : "Send welcome email (new password)"}
+                      </SubmitButton>
+                    </ActionForm>
+                  )}
+                  <ActionForm action={removeLoginAction}>
+                    <input type="hidden" name="id" value={e.id} />
+                    <SubmitButton variant="outline" size="sm">
+                      Remove login
+                    </SubmitButton>
+                  </ActionForm>
+                </div>
               )}
             </div>
           ) : writable ? (
             <ActionForm action={giveLoginAction} className="grid gap-3 md:grid-cols-2">
               <input type="hidden" name="id" value={e.id} />
               <Field label="Login email" name="email" type="email" required defaultValue={e.email ?? ""} />
-              <Field label="Temporary password" name="password" type="password" autoComplete="new-password" hint="Not needed if this email already has a staff login" />
+              <Field label="Temporary password" name="password" type="password" autoComplete="new-password" hint="Leave empty to generate one. Not needed if this email already has a login" />
+              {pickRole && (
+                <div className="grid gap-1 md:col-span-2">
+                  <SelectField label="Access role" name="accessRoleId" defaultValue={suggested?.id} options={roles.map((r) => ({ value: r.id, label: r.name }))} />
+                  <p className="text-xs text-muted-foreground">{suggested && suggested.key !== "EMPLOYEE" ? `Suggested for “${e.designation}”` : "Employee (self-service) = own workspace only"}</p>
+                </div>
+              )}
+              <label className="flex items-start gap-2 text-sm md:col-span-2">
+                <input type="checkbox" name="sendWelcome" defaultChecked className="mt-0.5" />
+                <span>
+                  Send a welcome email with the login details
+                  <span className="block text-xs text-muted-foreground">To {e.email ?? "the login email"}. They set their own password on first sign-in.</span>
+                </span>
+              </label>
               <div className="md:col-span-2">
                 <SubmitButton>Give login</SubmitButton>
               </div>
-              <p className="text-xs text-muted-foreground md:col-span-2">They sign in at the same address and see only “My workspace”: check in and out, apply for leave, see payslips.</p>
+              <p className="text-xs text-muted-foreground md:col-span-2">
+                They sign in at the same address. Everyone gets “My workspace” (check in and out, leave, payslips); the access role adds the screens they work on.
+                {!pickRole && " New logins are self-service only; an owner can change the access role under Settings → Users."}
+              </p>
             </ActionForm>
           ) : (
             <Empty>No login.</Empty>
@@ -146,6 +180,7 @@ export default async function EmployeePage({ params, searchParams }: { params: P
           )}
         </Panel>
 
+        {salaries && (
         <Panel title="Payslips">
           {payslips.length === 0 ? (
             <Empty>No payslips yet.</Empty>
@@ -171,6 +206,7 @@ export default async function EmployeePage({ params, searchParams }: { params: P
             </T>
           )}
         </Panel>
+        )}
 
         {writable && (
           <Panel title="Details" className="lg:col-span-2">
@@ -186,6 +222,7 @@ export default async function EmployeePage({ params, searchParams }: { params: P
                 }}
                 departments={departments}
                 managers={managers}
+                salaries={salaries}
               />
               <div className="md:col-span-4">
                 <SubmitButton>Save</SubmitButton>

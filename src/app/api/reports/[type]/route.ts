@@ -1,14 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/server/db";
 import { getStaffUser } from "@/server/auth/session";
+import { canView } from "@/lib/permissions";
 import { REPORT_TYPES, buildReport, ledger, type ReportType, type Table } from "@/server/accounting/reports";
 import { toPdf, toXlsx } from "@/server/export";
 import { dateRange } from "@/lib/dates";
 
 /** Excel / PDF export of any report, plus account / party ledgers (type = "ledger"). */
 export async function GET(req: NextRequest, ctx: { params: Promise<{ type: string }> }) {
-  if (!(await getStaffUser())) return NextResponse.json({ error: { message: "Sign in" } }, { status: 401 });
+  const user = await getStaffUser();
+  if (!user) return NextResponse.json({ error: { message: "Sign in" } }, { status: 401 });
   const { type } = await ctx.params;
+  if (!canView(user, type === "ledger" ? "acc.journal" : "acc.reports")) return NextResponse.json({ error: { message: "Your access role does not include this report" } }, { status: 403 });
   const sp = Object.fromEntries(req.nextUrl.searchParams.entries());
   const r = dateRange(sp);
   let table: Table;

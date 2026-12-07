@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { ledger } from "@/server/accounting/reports";
 import { lookups } from "@/server/lookups";
 import { dateRange } from "@/lib/dates";
@@ -15,7 +15,7 @@ const drcr = (v: number) => `${formatAmount(Math.abs(v))} ${v >= 0 ? "Dr" : "Cr"
 
 export default async function LedgerPage({ searchParams }: { searchParams: Promise<{ accountId?: string; partyId?: string; from?: string; to?: string }> }) {
   const sp = await searchParams;
-  await requireUser();
+  await requireArea("acc.journal");
   const r = dateRange(sp);
   const [accounts, parties] = await Promise.all([lookups.accounts(), lookups.parties()]);
   const chosen = sp.accountId || sp.partyId;

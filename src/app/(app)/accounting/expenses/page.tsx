@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/server/db";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { lookups } from "@/server/lookups";
 import { can } from "@/lib/permissions";
 import { todayIso } from "@/lib/dates";
@@ -12,8 +12,8 @@ import { saveExpense } from "../actions";
 export const metadata = { title: "Expenses" };
 
 export default async function ExpensesPage() {
-  const user = await requireUser();
-  const writable = can(user.role, "accounting.write");
+  const user = await requireArea("acc.expenses");
+  const writable = can(user, "acc.expenses.edit");
   const [expenses, accounts, banks, parties, centres] = await Promise.all([
     db.expense.findMany({ include: { account: { select: { name: true } }, paidFrom: { select: { name: true } }, party: { select: { id: true, name: true } } }, orderBy: { date: "desc" }, take: 200 }),
     lookups.accounts(),

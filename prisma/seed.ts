@@ -10,6 +10,7 @@ import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
+import { ensureAccessRoles } from "../src/server/auth/role-seed";
 import { SYSTEM_ACCOUNTS } from "../src/server/accounting/coa-data";
 
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
@@ -43,10 +44,11 @@ async function main() {
       { email: "sales@metech.local", name: "Sales Team", role: "SALES", password: "Metech@123" },
     );
   }
+  await ensureAccessRoles(db);
   for (const u of users) {
     await db.user.upsert({
       where: { email: u.email },
-      create: { email: u.email, name: u.name, role: u.role, passwordHash: await bcrypt.hash(u.password, 12) },
+      create: { email: u.email, name: u.name, role: u.role, accessRole: { connect: { key: u.role } }, passwordHash: await bcrypt.hash(u.password, 12) },
       update: {},
     });
   }

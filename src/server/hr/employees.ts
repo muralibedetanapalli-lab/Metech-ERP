@@ -61,7 +61,12 @@ export async function updateEmployee(id: string, raw: EmployeeInput) {
  * Give an employee a self-service login. If a user with that email already exists (a staff member who is
  * also an employee) it is linked instead; their role stays as it is.
  */
-export async function giveLogin(employeeId: string, email: string, password: string | null) {
+/**
+ * Give an employee a login: link an existing staff login (it keeps its access role), or create one with
+ * `accessRoleId` (default: the self-service Employee role). Callers check who may hand out which role.
+ */
+export async function giveLogin(employeeId: string, email: string, password: string | null, accessRoleId?: string | null) {
+  // The password is chosen by HR, so the employee sets their own on first sign-in.
   const e = await db.employee.findUnique({ where: { id: employeeId } });
   if (!e) throw new AppError(404, "NOT_FOUND", "Employee not found");
   if (e.userId) throw new AppError(409, "HAS_LOGIN", "This employee already has a login");
@@ -74,8 +79,9 @@ export async function giveLogin(employeeId: string, email: string, password: str
     return { linked: true as const, user: existing };
   }
   if (!password || !passwordPolicy.test(password)) throw new AppError(400, "WEAK", passwordPolicy.message);
+  const role = accessRoleId ? await db.accessRole.findUniqueOrThrow({ where: { id: accessRoleId } }) : await db.accessRole.findUniqueOrThrow({ where: { key: "EMPLOYEE" } });
   return db.$transaction(async (tx) => {
-    const user = await tx.user.create({ data: { name: e.name, email: mail, role: "EMPLOYEE", passwordHash: await hashPassword(password) } });
+    const user = await tx.user.create({ data: { name: e.name, email: mail, role: role.key ?? "CUSTOM", accessRoleId: role.id, passwordHash: await hashPassword(password), mustChangePassword: true } });
     await tx.employee.update({ where: { id: employeeId }, data: { userId: user.id, email: e.email ?? mail } });
     return { linked: false as const, user };
   });

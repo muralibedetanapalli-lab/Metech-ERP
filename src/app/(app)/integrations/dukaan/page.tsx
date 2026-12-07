@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { db } from "@/server/db";
 import { env } from "@/server/env";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { lookups } from "@/server/lookups";
 import { dukaanConfigured } from "@/server/dukaan/sync";
 import { accountSums, naturalBalance } from "@/server/accounting/reports";
@@ -23,7 +23,7 @@ const TYPES = [
 ] as const;
 
 export default async function DukaanPage() {
-  const user = await requireUser();
+  const user = await requireArea("sys.dukaan");
   const e = env();
   const configured = dukaanConfigured();
   const [runs, counts, cursors, company, banks, sums, entries] = await Promise.all([
@@ -44,7 +44,7 @@ export default async function DukaanPage() {
       <PageHeader
         title="Dukaan Express sync"
         description="Pulls shops, owners, dealers, riders and customers into the CRM, and delivered orders, refunds and payouts into the books."
-        actions={can(user.role, "dukaan.sync") && <SyncButton action={syncNow} disabled={!configured} />}
+        actions={can(user, "sys.dukaan.edit") && <SyncButton action={syncNow} disabled={!configured} />}
       />
       <div className="mb-6 grid gap-3 md:grid-cols-3">
         <Panel title="Connection">
@@ -94,7 +94,7 @@ export default async function DukaanPage() {
         </Panel>
       </div>
 
-      {can(user.role, "admin") && (
+      {can(user, "sys.settings.edit") && (
         <Panel title="Posting settings" className="mb-6">
           <ActionForm action={saveDukaanSettings} resetOnSuccess={false} className="grid gap-3 md:grid-cols-3">
             <SelectField
@@ -138,7 +138,7 @@ export default async function DukaanPage() {
       <Panel
         title="Recent sync runs"
         actions={
-          can(user.role, "admin") && (
+          can(user, "sys.settings.edit") && (
             <div className="flex gap-2 text-xs text-muted-foreground">
               {cursors.map((c) => (
                 <form key={c.feed} action={resetCursor}>

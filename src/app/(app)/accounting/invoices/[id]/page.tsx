@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { FileDown } from "lucide-react";
 import { db } from "@/server/db";
 import { requireUser } from "@/server/auth/session";
-import { can } from "@/lib/permissions";
+import { can, canView } from "@/lib/permissions";
 import { GST_STATES } from "@/lib/gst";
 import { docLabel, docSign, statusLabel } from "@/lib/doc-types";
 import { Money, PageHeader, Panel, Pill, T, fmtDate, statusTone, td, tdNum } from "@/components/page";
@@ -27,8 +27,9 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     },
   });
   if (!inv) notFound();
+  if (!canView(user, inv.kind === "SALES" ? "acc.sales" : "acc.purchase")) redirect(`/?denied=${inv.kind === "SALES" ? "acc.sales" : "acc.purchase"}`);
   const sales = inv.kind === "SALES";
-  const writable = can(user.role, "accounting.write");
+  const writable = can(user, sales ? "acc.sales.edit" : "acc.purchase.edit");
   const balance = inv.total - inv.amountPaid;
   const credit = inv.docType === "CREDIT_NOTE";
   const appliedNotes = inv.adjustments.filter((n) => n.docType === "CREDIT_NOTE" && n.status !== "VOID" && n.amountPaid > 0);

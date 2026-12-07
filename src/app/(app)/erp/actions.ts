@@ -17,7 +17,7 @@ const num = (fd: FormData, k: string, d = 0) => {
 
 export async function saveItem(_p: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    await requirePermission("erp.write");
+    await requirePermission("erp.items.edit");
     const opening = num(fd, "openingStock");
     const item = await db.item.create({
       data: {
@@ -41,7 +41,7 @@ export async function saveItem(_p: ActionState, fd: FormData): Promise<ActionSta
 
 export async function adjustStock(_p: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    await requirePermission("erp.write");
+    await requirePermission("erp.items.edit");
     const itemId = req(fd, "itemId");
     const qty = num(fd, "quantity");
     if (!qty) throw new AppError(400, "QTY", "Enter a non-zero quantity (negative to reduce)");
@@ -55,7 +55,7 @@ export async function adjustStock(_p: ActionState, fd: FormData): Promise<Action
 
 export async function saveAsset(_p: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    await requirePermission("erp.write");
+    await requirePermission("erp.assets.edit");
     await db.asset.create({
       data: {
         code: req(fd, "code", "Asset code").toUpperCase(),
@@ -76,7 +76,7 @@ export async function saveAsset(_p: ActionState, fd: FormData): Promise<ActionSt
 
 export async function saveCostCentre(_p: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    await requirePermission("erp.write");
+    await requirePermission("erp.projects.edit");
     const start = str(fd, "startDate");
     const end = str(fd, "endDate");
     await db.costCentre.create({

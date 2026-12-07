@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/server/db";
-import { requireUser } from "@/server/auth/session";
+import { requireArea } from "@/server/auth/session";
 import { lookups } from "@/server/lookups";
 import { naturalBalance } from "@/server/accounting/reports";
 import { can } from "@/lib/permissions";
@@ -14,8 +14,8 @@ export const metadata = { title: "Bank reconciliation" };
 
 export default async function BankPage({ searchParams }: { searchParams: Promise<{ accountId?: string; show?: string }> }) {
   const sp = await searchParams;
-  const user = await requireUser();
-  const writable = can(user.role, "accounting.write");
+  const user = await requireArea("acc.bank");
+  const writable = can(user, "acc.bank.edit");
   const banks = (await lookups.bankAccounts()).filter((b) => !b.code.startsWith("14"));
   const accountId = sp.accountId ?? banks[0]?.id;
   if (!accountId) return <Empty>Add a bank account in the chart of accounts first.</Empty>;

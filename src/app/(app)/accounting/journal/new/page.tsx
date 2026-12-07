@@ -1,4 +1,4 @@
-import { requirePermission } from "@/server/auth/session";
+import { requirePage } from "@/server/auth/session";
 import { lookups } from "@/server/lookups";
 import { todayIso } from "@/lib/dates";
 import { PageHeader } from "@/components/page";
@@ -7,7 +7,7 @@ import { JournalForm } from "./journal-form";
 export const metadata = { title: "Manual journal entry" };
 
 export default async function NewJournalPage() {
-  await requirePermission("accounting.write");
+  await requirePage("acc.journal.edit");
   const [accounts, parties, centres] = await Promise.all([lookups.accounts(), lookups.parties(), lookups.costCentres()]);
   return (
     <>

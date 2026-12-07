@@ -3,7 +3,7 @@ import { SignJWT, jwtVerify } from "jose";
 
 export const SESSION_COOKIE = "metech_session";
 
-export type Role = "OWNER" | "ACCOUNTANT" | "SALES" | "VIEWER" | "HR" | "EMPLOYEE";
+export type Role = "OWNER" | "ACCOUNTANT" | "SALES" | "VIEWER" | "HR" | "EMPLOYEE" | "CUSTOM";
 
 export interface SessionClaims {
   sub: string;
