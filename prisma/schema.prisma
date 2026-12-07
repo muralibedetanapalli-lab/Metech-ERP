@@ -18,6 +18,8 @@ enum UserRole {
   ACCOUNTANT // accounting + ERP, read CRM
   SALES // CRM, read-only accounting
   VIEWER // read-only everywhere
+  HR // HRMS: employees, departments, attendance, leave (and salaries)
+  EMPLOYEE // self-service only: check in/out, leave, own payslips
 }
 
 model User {
@@ -36,6 +38,7 @@ model User {
   activities     Activity[]     @relation("ActivityAssignee")
   createdEntries JournalEntry[]
   auditLogs      AuditLog[]
+  employee       Employee?
 }
 
 /// Single-row company profile and integration settings (id = "company").
@@ -55,6 +58,11 @@ model CompanySettings {
   commissionGstBps      Int      @default(0)
   /// Bank/cash account used for Dukaan payouts (shop settlements, dealer and rider payouts).
   dukaanPayoutAccountId String?
+  /// HRMS: weekly days off (0 = Sunday … 6 = Saturday, comma-separated), office start time and day lengths.
+  weeklyOffDays         String   @default("0")
+  workStartTime         String   @default("09:30")
+  lateGraceMinutes      Int      @default(15)
+  fullDayMinutes        Int      @default(480)
   updatedAt             DateTime @updatedAt
 }
 
@@ -523,25 +531,130 @@ model Asset {
 }
 
 model Employee {
-  id           String    @id @default(cuid())
-  code         String    @unique
-  name         String
-  email        String?
-  phone        String?
-  designation  String?
-  department   String?
-  joinDate     DateTime
-  exitDate     DateTime?
-  pan          String?
-  monthlyCtc   Int       @default(0)
-  basic        Int       @default(0)
-  hra          Int       @default(0)
-  otherAllow   Int       @default(0)
-  pfApplicable Boolean   @default(true)
-  active       Boolean   @default(true)
-  createdAt    DateTime  @default(now())
+  id               String      @id @default(cuid())
+  code             String      @unique
+  name             String
+  email            String?
+  phone            String?
+  designation      String?
+  departmentId     String?
+  department       Department? @relation("DepartmentMembers", fields: [departmentId], references: [id], onDelete: SetNull)
+  managerId        String?
+  manager          Employee?   @relation("ReportsTo", fields: [managerId], references: [id], onDelete: SetNull)
+  reports          Employee[]  @relation("ReportsTo")
+  /// FULL_TIME | PART_TIME | CONTRACT | INTERN
+  employmentType   String      @default("FULL_TIME")
+  joinDate         DateTime
+  exitDate         DateTime?
+  dateOfBirth      DateTime?
+  gender           String?
+  address          String?
+  emergencyContact String?
+  pan              String?
+  bankAccount      String?
+  bankIfsc         String?
+  monthlyCtc       Int         @default(0)
+  basic            Int         @default(0)
+  hra              Int         @default(0)
+  otherAllow       Int         @default(0)
+  pfApplicable     Boolean     @default(true)
+  active           Boolean     @default(true)
+  /// The employee's own login (role EMPLOYEE, or any role for staff who also use the rest of the app).
+  userId           String?     @unique
+  user             User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt        DateTime    @default(now())
 
-  payslips Payslip[]
+  payslips      Payslip[]
+  headOf        Department[]   @relation("DepartmentHead")
+  attendance    Attendance[]
+  leaveRequests LeaveRequest[]
+}
+
+/// A department (Engineering, Operations, …) with an optional head.
+model Department {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  code        String?   @unique
+  description String?
+  headId      String?
+  head        Employee? @relation("DepartmentHead", fields: [headId], references: [id], onDelete: SetNull)
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+
+  employees Employee[] @relation("DepartmentMembers")
+}
+
+enum AttendanceStatus {
+  PRESENT
+  HALF_DAY
+  ABSENT
+}
+
+/// One row per employee per working day they checked in, or that HR marked. Leave and holidays are not stored here.
+model Attendance {
+  id         String           @id @default(cuid())
+  employeeId String
+  employee   Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date       DateTime // the IST day, as UTC midnight
+  status     AttendanceStatus @default(PRESENT)
+  checkIn    DateTime?
+  checkOut   DateTime?
+  /// SELF (the employee checked in) or HR (marked or corrected by HR)
+  source     String           @default("SELF")
+  note       String?
+  markedById String?
+  updatedAt  DateTime         @updatedAt
+
+  @@unique([employeeId, date])
+  @@index([date])
+}
+
+model LeaveType {
+  id          String  @id @default(cuid())
+  code        String  @unique
+  name        String
+  /// Yearly allowance in days (calendar year); null = no limit (e.g. loss of pay).
+  daysPerYear Int?
+  paid        Boolean @default(true)
+  active      Boolean @default(true)
+
+  requests LeaveRequest[]
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model LeaveRequest {
+  id           String      @id @default(cuid())
+  employeeId   String
+  employee     Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  leaveTypeId  String
+  leaveType    LeaveType   @relation(fields: [leaveTypeId], references: [id])
+  fromDate     DateTime
+  toDate       DateTime
+  /// A half day (only when from and to are the same day).
+  halfDay      Boolean     @default(false)
+  /// Working days covered, in half days (weekly offs and holidays excluded).
+  halfDays     Int
+  reason       String
+  status       LeaveStatus @default(PENDING)
+  decidedById  String?
+  decidedAt    DateTime?
+  decisionNote String?
+  createdAt    DateTime    @default(now())
+
+  @@index([employeeId, status])
+  @@index([status, fromDate])
+}
+
+model Holiday {
+  id   String   @id @default(cuid())
+  date DateTime @unique
+  name String
 }
 
 model Payslip {
@@ -554,6 +667,9 @@ model Payslip {
   professionalTax Int      @default(0)
   tds             Int      @default(0)
   net             Int
+  /// Loss-of-pay in half days (unpaid leave, absences, half days) and the month's calendar days.
+  lopHalfDays     Int      @default(0)
+  monthDays       Int      @default(0)
   journalEntryId  String?  @unique
   createdAt       DateTime @default(now())
 

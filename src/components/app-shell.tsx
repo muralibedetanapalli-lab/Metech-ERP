@@ -26,12 +26,44 @@ import {
   Users,
   Wallet,
   CalendarClock,
+  Clock,
+  Network,
+  CalendarOff,
+  IdCard,
+  Banknote,
+  UsersRound,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-const NAV: { section: string; items: { href: string; label: string; icon: React.ComponentType<{ className?: string }> }[] }[] = [
+type NavItem = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; exact?: boolean };
+type NavGroup = { section: string; items: NavItem[] };
+
+/** What the signed-in user may see in the menu. */
+export interface NavAccess {
+  /** Self-service (EMPLOYEE) users only see their workspace. */
+  selfOnly: boolean;
+  hr: boolean;
+  /** Linked to an employee record: show "My workspace". */
+  me: boolean;
+}
+
+const ME: NavGroup = { section: "", items: [{ href: "/me", label: "My workspace", icon: IdCard }] };
+
+const HRMS: NavGroup = {
+  section: "HRMS",
+  items: [
+    { href: "/hr", label: "HR overview", icon: UsersRound, exact: true },
+    { href: "/hr/employees", label: "Employees", icon: UserRound },
+    { href: "/hr/departments", label: "Departments", icon: Network },
+    { href: "/hr/attendance", label: "Attendance", icon: Clock },
+    { href: "/hr/leave", label: "Leave & holidays", icon: CalendarOff },
+    { href: "/hr/payroll", label: "Payroll", icon: Banknote },
+  ],
+};
+
+const NAV: NavGroup[] = [
   { section: "", items: [{ href: "/", label: "Dashboard", icon: LayoutDashboard }] },
   {
     section: "CRM",
@@ -60,7 +92,6 @@ const NAV: { section: string; items: { href: string; label: string; icon: React.
     items: [
       { href: "/erp/items", label: "Items & inventory", icon: Boxes },
       { href: "/erp/assets", label: "Fixed assets", icon: Building2 },
-      { href: "/erp/employees", label: "Employees & payroll", icon: UserRound },
       { href: "/erp/projects", label: "Projects", icon: Briefcase },
       { href: "/erp/renewals", label: "Renewals", icon: CalendarClock },
     ],
@@ -74,17 +105,25 @@ const NAV: { section: string; items: { href: string; label: string; icon: React.
   },
 ];
 
-function isActive(pathname: string, href: string) {
+function isActive(pathname: string, href: string, exact?: boolean) {
   const path = href.split("?")[0];
-  return path === "/" ? pathname === "/" : pathname === path || pathname.startsWith(`${path}/`);
+  return path === "/" || exact ? pathname === path : pathname === path || pathname.startsWith(`${path}/`);
 }
 
-function Nav({ onNavigate }: { onNavigate?: () => void }) {
+function groupsFor(access: NavAccess): NavGroup[] {
+  if (access.selfOnly) return [ME];
+  const groups = [...NAV];
+  if (access.hr) groups.splice(groups.length - 1, 0, HRMS);
+  if (access.me) groups.splice(1, 0, ME);
+  return groups;
+}
+
+function Nav({ access, onNavigate }: { access: NavAccess; onNavigate?: () => void }) {
   const pathname = usePathname();
   return (
     <nav className="flex flex-col gap-4 px-3 py-4 text-sm">
-      {NAV.map((g) => (
-        <div key={g.section || "home"}>
+      {groupsFor(access).map((g, gi) => (
+        <div key={g.section || `top-${gi}`}>
           {g.section && <div className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/50">{g.section}</div>}
           {g.items.map((it) => (
             <Link
@@ -93,8 +132,8 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
               onClick={onNavigate}
               className={cn(
                 "flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sidebar-foreground/85 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                isActive(pathname, it.href) && it.href.includes("?") === false && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
-                it.href.includes("?") && isActive(pathname, it.href) && "text-sidebar-accent-foreground",
+                isActive(pathname, it.href, it.exact) && it.href.includes("?") === false && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+                it.href.includes("?") && isActive(pathname, it.href, it.exact) && "text-sidebar-accent-foreground",
               )}
             >
               <it.icon className="size-4 shrink-0 opacity-80" />
@@ -107,7 +146,7 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-export function AppShell({ user, logout, children }: { user: { name: string; role: string }; logout: () => Promise<void>; children: React.ReactNode }) {
+export function AppShell({ user, access, logout, children }: { user: { name: string; role: string }; access: NavAccess; logout: () => Promise<void>; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const brand = (
     <div className="flex items-center gap-2 px-5 pt-5">
@@ -133,14 +172,14 @@ export function AppShell({ user, logout, children }: { user: { name: string; rol
     <div className="flex min-h-dvh">
       <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col overflow-y-auto bg-sidebar text-sidebar-foreground lg:flex">
         {brand}
-        <Nav />
+        <Nav access={access} />
         {footer}
       </aside>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="left" className="flex w-64 flex-col overflow-y-auto border-0 bg-sidebar p-0 text-sidebar-foreground">
           <SheetTitle className="sr-only">Navigation</SheetTitle>
           {brand}
-          <Nav onNavigate={() => setOpen(false)} />
+          <Nav access={access} onNavigate={() => setOpen(false)} />
           {footer}
         </SheetContent>
       </Sheet>

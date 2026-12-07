@@ -24,11 +24,35 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   return { id: user.id, name: user.name, email: user.email, role: user.role };
 });
 
-/** For server components and server actions: redirect to /login when signed out. */
-export async function requireUser(): Promise<SessionUser> {
+/**
+ * For server components and server actions: redirect to /login when signed out. Self-service (EMPLOYEE) users
+ * are sent to their workspace unless the caller allows them (`{ employee: true }`, only for /me).
+ */
+export async function requireUser(opts: { employee?: boolean } = {}): Promise<SessionUser> {
   const user = await getSessionUser();
   if (!user) redirect("/login");
+  if (user.role === "EMPLOYEE" && !opts.employee) redirect("/me");
   return user;
+}
+
+/** Staff user for API routes: null when signed out or a self-service (EMPLOYEE) user. */
+export async function getStaffUser(): Promise<SessionUser | null> {
+  const user = await getSessionUser();
+  return user && user.role !== "EMPLOYEE" ? user : null;
+}
+
+/** For HRMS pages: needs "hr.read" (salaries and personal details are private). */
+export async function requireHr(): Promise<SessionUser> {
+  const user = await requireUser();
+  if (!can(user.role, "hr.read")) redirect("/?denied=hr");
+  return user;
+}
+
+/** The signed-in user's own employee record (any role), for the self-service workspace. */
+export async function requireSelf() {
+  const user = await requireUser({ employee: true });
+  const employee = await db.employee.findUnique({ where: { userId: user.id }, include: { department: { select: { name: true } } } });
+  return { user, employee };
 }
 
 /** For server actions that change data. */

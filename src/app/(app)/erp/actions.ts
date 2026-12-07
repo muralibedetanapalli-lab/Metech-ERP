@@ -4,7 +4,6 @@ import { db } from "@/server/db";
 import { requirePermission } from "@/server/auth/session";
 import { req, run, str } from "@/server/action";
 import { AppError } from "@/server/errors";
-import { runPayroll } from "@/server/erp/payroll";
 import { parseRupees } from "@/lib/money";
 import { dayDate } from "@/lib/dates";
 import type { ActionState } from "@/lib/action-state";
@@ -73,41 +72,6 @@ export async function saveAsset(_p: ActionState, fd: FormData): Promise<ActionSt
     });
     return "Asset added";
   }, ["/erp/assets"]);
-}
-
-export async function saveEmployee(_p: ActionState, fd: FormData): Promise<ActionState> {
-  return run(async () => {
-    await requirePermission("erp.write");
-    const basic = parseRupees(fd.get("basic"));
-    const hra = parseRupees(fd.get("hra"));
-    const otherAllow = parseRupees(fd.get("otherAllow"));
-    await db.employee.create({
-      data: {
-        code: req(fd, "code", "Employee code").toUpperCase(),
-        name: req(fd, "name", "Name"),
-        email: str(fd, "email"),
-        phone: str(fd, "phone"),
-        designation: str(fd, "designation"),
-        department: str(fd, "department"),
-        joinDate: dayDate(req(fd, "joinDate", "Joining date")),
-        pan: str(fd, "pan")?.toUpperCase() ?? null,
-        basic,
-        hra,
-        otherAllow,
-        monthlyCtc: basic + hra + otherAllow,
-        pfApplicable: fd.get("pfApplicable") === "on",
-      },
-    });
-    return "Employee added";
-  }, ["/erp/employees"]);
-}
-
-export async function payrollAction(_p: ActionState, fd: FormData): Promise<ActionState> {
-  return run(async () => {
-    const user = await requirePermission("accounting.write");
-    const r = await runPayroll(req(fd, "period", "Month"), user.id);
-    return `Payroll for ${r.period}: ${r.count} payslips, net ${(r.net / 100).toLocaleString("en-IN")} posted to salaries payable`;
-  }, ["/erp/employees", "/accounting/journal", "/"]);
 }
 
 export async function saveCostCentre(_p: ActionState, fd: FormData): Promise<ActionState> {

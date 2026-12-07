@@ -13,7 +13,8 @@ Stack (same as Dukaan Express): Next.js 16 (App Router, server actions, `proxy.t
 | **CRM** | Contacts & companies (one `Party` table shared with accounting), leads, a deals pipeline (Kanban by stage), and activities: notes, calls, meetings, tasks and follow-up reminders with due dates. The dashboard shows tasks that are due. |
 | **Accounting** | Chart of accounts; a double-entry journal (manual, opening balances, void); GST sales invoices and purchase bills (CGST+SGST or IGST from the place of supply, with GSTIN validation, HSN/SAC and PDF invoices); credit and debit notes on sales and purchases (see below); receipts and payments allocated to invoices; expenses with input GST; bank reconciliation (CSV import, match or book); and account and party ledgers. |
 | **Reports** | Trial balance, profit & loss, balance sheet, GST summary, receivables and payables with ageing, and ledgers. Each one exports to Excel and PDF. **GSTR-1** builds the month's return as a JSON file for the GST portal. |
-| **ERP** | Items and stock (purchases add stock, sales remove it, plus adjustments); a fixed-asset register with straight-line depreciation; employees and basic payroll (PF 12% of basic up to ₹15,000 and Telangana professional tax, posted to the books); and departments / branches as cost centres. |
+| **ERP** | Items and stock (purchases add stock, sales remove it, plus adjustments); a fixed-asset register with straight-line depreciation; and departments / branches as cost centres. |
+| **HRMS** | Employees (job, department, reporting line, personal and bank details, salary), departments with heads, attendance, leave, holidays and payroll. See below. |
 | **Renewals** | Domains, hosting, SSL, email, software, cloud and licences with start date, renewal (expiry) date and cycle. Each shows the **time left** (for example "16 days left" or "Expired 3 days ago"), colour-coded by urgency, with a bar for how much of the current term is used. **Renew** moves the date on by one cycle from the expiry date and can book the payment as an expense, tagged with the renewal's project and vendor. The dashboard lists renewals that are due soon or expired, and **Reports → Renewals** exports the list. |
 | **Projects** | Each business line (Dukaan Express, TentOs, …) is a project. Invoices, bills, expenses and synced postings are tagged with it; **project costing** shows revenue, direct cost, a revenue-share of shared company costs, overall cost and profit per project. A project's app can sync automatically (Dukaan's own feed, or the standard **project feed**, `docs/PROJECT-FEED.md`). |
 | **Dukaan sync** | Sync status, "Sync now", posting settings and run history. |
@@ -33,16 +34,26 @@ Notes live in the same table as invoices (`Invoice.docType` = `INVOICE`, `CREDIT
 
 All money is stored as integer **paise**, and rates are stored in basis points. Every document posts a balanced journal entry, and every report reads only journal lines, so the trial balance always balances.
 
+### HRMS
+
+- **Employees** get their own login (role *Employee*), created from the employee's page. They sign in at the same address and see only **My workspace** (`/me`): check in and out, their month's attendance, leave balances, applying for and cancelling leave, payslips and changing their password. A staff login can also be linked to an employee record, keeping its role.
+- **Attendance:** check-in and check-out times are recorded in IST. At check-out, a day with at least the full-day hours is *present*, otherwise a *half day*. A check-in after the start time plus grace is marked *late*. HR can mark or correct any day, or mark everyone without a record present or absent. The weekly off days, start time, grace and full-day hours are set under **Attendance → Attendance rules**.
+- **Leave:** leave types each have a yearly allowance (calendar year; empty = no limit) and are paid or unpaid. Requests count working days only (weekly offs and holidays are skipped), can be half a day, can't overlap and can't exceed the balance including pending requests. HR approves or rejects them (a reason is required to reject). Employees can cancel a pending request, or approved leave that hasn't started.
+- **Register and payroll:** the monthly register shows each day as present, half day, absent, paid or unpaid leave, holiday, weekly off, or *no record*. Loss of pay = unpaid leave + absences + half days + days before joining or after leaving. Days with no record are flagged, not deducted. Payroll reduces basic, HRA and allowances by loss of pay ÷ calendar days and works out PF on the basic actually paid. The payroll page previews each payslip before it is posted.
+- Default leave types: Casual 12, Sick 12, Earned 15 (paid) and Loss of pay (unpaid, no limit).
+
 ### Roles
 
 | Role | Can change |
 | --- | --- |
 | Owner | Everything, including users and settings |
-| Accountant | Accounting, ERP, Dukaan sync |
+| Accountant | Accounting, ERP, Dukaan sync, payroll posting; reads HRMS |
+| HR Manager | HRMS: employees, departments, attendance, leave, holidays |
 | Sales | CRM |
 | Viewer | Nothing (read-only) |
+| Employee | Only their own workspace (`/me`) |
 
-Every signed-in user can read every module. When an owner changes a user's role, deactivates them or resets their password, that user is signed out everywhere: the session version is bumped.
+Every staff user can read CRM, accounting and ERP. HRMS (salaries and personal details) is visible only to Owner, Accountant and HR Manager. When an owner changes a user's role, deactivates them or resets their password, that user is signed out everywhere: the session version is bumped.
 
 ## Local setup
 

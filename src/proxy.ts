@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/server/auth/jwt";
+import { isSelfServicePath } from "@/lib/permissions";
 
 /**
  * Next.js 16 "proxy" (formerly middleware): a fast first check on the signed session cookie.
@@ -16,6 +17,8 @@ export async function proxy(req: NextRequest) {
     url.searchParams.set("next", pathname + search);
     return NextResponse.redirect(url);
   }
+  // Self-service employees only have their workspace; pages re-check this against the database.
+  if (session.role === "EMPLOYEE" && !isSelfServicePath(pathname)) return NextResponse.redirect(new URL("/me", req.url));
   return NextResponse.next();
 }
 
