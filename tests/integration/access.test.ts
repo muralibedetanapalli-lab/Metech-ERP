@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
-import { checkAssignment, deleteAccessRole, roleForDesignation, saveAccessRole } from "@/server/auth/access-roles";
+import { checkAssignment, deleteAccessRole, deleteUser, roleForDesignation, saveAccessRole } from "@/server/auth/access-roles";
 import { assertDealInScope, crmScope } from "@/server/crm/scope";
 import { createEmployee, giveLogin } from "@/server/hr/employees";
 import { teamIds } from "@/server/hr/team";
@@ -86,5 +86,28 @@ describe("access roles (integration)", () => {
     await createEmployee({ code: "C1", name: "C", joinDate: "2026-01-01", basic: 1 });
     expect((await teamIds(boss.id)).sort()).toEqual([a.id, b.id].sort());
     expect(await teamIds(a.id)).toEqual([]);
+  });
+
+  it("deletes users but keeps their history and at least one owner", async () => {
+    const owner = await user("o@x.in", (await role("OWNER")).id);
+    const admin = await user("a@x.in", (await saveAccessRole(null, { name: "Office admin", permissions: ["sys.settings.edit"], designations: [] })).id);
+    const sales = await user("s@x.in", (await role("SALES")).id);
+    const stage = await db.pipelineStage.create({ data: { name: "New", sortOrder: 1, isLead: true } });
+    const deal = await db.deal.create({ data: { title: "Kept", stageId: stage.id, ownerId: sales.id } });
+    const e = await createEmployee({ code: "S1", name: "Sana", joinDate: "2026-01-01", basic: 1 });
+    await db.employee.update({ where: { id: e.id }, data: { userId: sales.id } });
+
+    await expect(deleteUser(admin, admin.id)).rejects.toThrow(/your own/);
+    await expect(deleteUser(admin, owner.id)).rejects.toThrow(/Only an owner/);
+    await deleteUser(admin, sales.id);
+    expect(await db.user.count({ where: { id: sales.id } })).toBe(0);
+    expect((await db.deal.findUniqueOrThrow({ where: { id: deal.id } })).ownerId).toBeNull();
+    expect((await db.employee.findUniqueOrThrow({ where: { id: e.id } })).userId).toBeNull();
+    expect(await db.auditLog.findFirst({ where: { action: "user.delete", entityId: sales.id } })).toMatchObject({ actorId: admin.id });
+
+    const owner2 = await user("o2@x.in", (await role("OWNER")).id);
+    await deleteUser(owner, owner2.id);
+    const ownerRow = await db.user.findUniqueOrThrow({ where: { id: owner.id } });
+    await expect(deleteUser({ id: "someone", role: "OWNER" }, ownerRow.id)).rejects.toThrow(/at least one active owner/);
   });
 });

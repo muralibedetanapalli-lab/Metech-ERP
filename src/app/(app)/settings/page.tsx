@@ -8,7 +8,8 @@ import { GST_STATES } from "@/lib/gst";
 import { PageHeader, Panel, Pill, T, fmtDate, td } from "@/components/page";
 import { ActionForm, Field, NativeSelect, SelectField, SubmitButton } from "@/components/forms";
 import { Input } from "@/components/ui/input";
-import { changeOwnPassword, createUser, saveCompany, updateUser } from "./actions";
+import { Trash2 } from "lucide-react";
+import { changeOwnPassword, createUser, deleteUserAction, saveCompany, updateUser } from "./actions";
 
 export const metadata = { title: "Settings & users" };
 
@@ -87,7 +88,23 @@ export default async function SettingsPage() {
                       </SubmitButton>
                     </ActionForm>
                   </td>
-                  <td className={td}>{u.id === user.id && <Pill>you</Pill>}</td>
+                  <td className={td}>
+                    {u.id === user.id ? (
+                      <Pill>you</Pill>
+                    ) : (
+                      (u.role !== "OWNER" || user.role === "OWNER") && (
+                        <ActionForm
+                          action={deleteUserAction}
+                          confirm={`Delete ${u.name} (${u.email})?\n\nThey can no longer sign in. Their entries, deals and tasks stay but won't show who made them${u.employee ? "; their employee record stays, without a login" : ""}. This can't be undone. To keep the history, untick Active instead.`}
+                        >
+                          <input type="hidden" name="id" value={u.id} />
+                          <button type="submit" title={`Delete ${u.name}`} aria-label={`Delete ${u.name}`} className="rounded-md p-2 text-muted-foreground hover:bg-red-50 hover:text-red-600">
+                            <Trash2 className="size-4" />
+                          </button>
+                        </ActionForm>
+                      )
+                    )}
+                  </td>
                 </tr>
               ))}
             </T>

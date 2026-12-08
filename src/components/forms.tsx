@@ -19,12 +19,15 @@ export function ActionForm({
   className,
   resetOnSuccess = true,
   onSuccess,
+  confirm,
 }: {
   action: Action;
   children: React.ReactNode;
   className?: string;
   resetOnSuccess?: boolean;
   onSuccess?: () => void;
+  /** Ask this question first; the form is only sent if the user agrees. */
+  confirm?: string;
 }) {
   const [state, formAction] = useActionState(action, initialState);
   const ref = useRef<HTMLFormElement>(null);
@@ -42,7 +45,7 @@ export function ActionForm({
     }
   }, [state, resetOnSuccess]);
   return (
-    <form ref={ref} action={formAction} className={className}>
+    <form ref={ref} action={formAction} className={className} onSubmit={confirm ? (e) => void (!window.confirm(confirm) && e.preventDefault()) : undefined}>
       {children}
     </form>
   );

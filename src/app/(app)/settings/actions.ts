@@ -7,7 +7,7 @@ import { req, run, str } from "@/server/action";
 import { AppError } from "@/server/errors";
 import { isValidGstin } from "@/lib/gst";
 import { AREAS, EXTRAS } from "@/lib/permissions";
-import { checkAssignment, deleteAccessRole, roleKind, saveAccessRole } from "@/server/auth/access-roles";
+import { checkAssignment, deleteAccessRole, deleteUser, roleKind, saveAccessRole } from "@/server/auth/access-roles";
 import { redirect } from "next/navigation";
 import type { ActionState } from "@/lib/action-state";
 
@@ -61,6 +61,14 @@ export async function updateUser(_p: ActionState, fd: FormData): Promise<ActionS
     });
     return "User updated";
   }, ["/settings"]);
+}
+
+export async function deleteUserAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    const me = await requirePermission("sys.settings.edit");
+    const u = await deleteUser(me, req(fd, "id"));
+    return `${u.name} (${u.email}) deleted`;
+  }, ["/settings", "/hr/employees"]);
 }
 
 /** Access-role editor: permissions come as "<area>" = none | view | edit, plus extra checkboxes. */

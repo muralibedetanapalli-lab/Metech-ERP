@@ -45,6 +45,29 @@ export async function deleteAccessRole(id: string) {
   await db.accessRole.delete({ where: { id } });
 }
 
+/**
+ * Delete a user. Their history stays: journal entries, audit entries, deals and tasks keep their records but no
+ * longer show who did them; a linked employee record stays, without a login. Owners can only be deleted by an
+ * owner, never the last active owner, and nobody can delete themselves.
+ */
+export async function deleteUser(actor: { id: string; role: Role }, userId: string) {
+  if (userId === actor.id) throw new AppError(400, "SELF", "You can't delete your own login");
+  const target = await db.user.findUnique({ where: { id: userId }, include: { accessRole: { select: { name: true } }, employee: { select: { id: true, code: true } } } });
+  if (!target) throw new AppError(404, "NOT_FOUND", "User not found");
+  if (target.role === "OWNER") {
+    if (actor.role !== "OWNER") throw new AppError(403, "OWNER_ONLY", "Only an owner can delete an owner");
+    const others = await db.user.count({ where: { role: "OWNER", active: true, id: { not: userId } } });
+    if (!others) throw new AppError(400, "LAST_OWNER", "Keep at least one active owner");
+  }
+  await db.$transaction([
+    db.auditLog.create({
+      data: { actorId: actor.id, action: "user.delete", entityType: "User", entityId: target.id, data: { name: target.name, email: target.email, role: target.accessRole?.name ?? target.role, employee: target.employee?.code ?? null } },
+    }),
+    db.user.delete({ where: { id: userId } }),
+  ]);
+  return target;
+}
+
 /** UserRole value stored on the user for an access role (built-ins keep their key; custom roles are CUSTOM). */
 export const roleKind = (r: { key: Role | null }): Role => r.key ?? "CUSTOM";
 
