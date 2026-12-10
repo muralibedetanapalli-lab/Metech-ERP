@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
@@ -12,7 +12,11 @@ import { initialState, type ActionState } from "@/lib/action-state";
 
 type Action = (prev: ActionState, fd: FormData) => Promise<ActionState>;
 
-/** A <form> bound to a server action: shows a toast with the result and optionally resets on success. */
+/**
+ * A <form> bound to a server action: shows a toast with the result and optionally resets on success.
+ * While it has unsaved changes it carries data-dirty="true", so its save button can stand out
+ * (`group-data-[dirty=true]/form:…`).
+ */
 export function ActionForm({
   action,
   children,
@@ -30,6 +34,7 @@ export function ActionForm({
   confirm?: string;
 }) {
   const [state, formAction] = useActionState(action, initialState);
+  const [dirty, setDirty] = useState(false);
   const ref = useRef<HTMLFormElement>(null);
   const success = useRef(onSuccess);
   useEffect(() => {
@@ -40,12 +45,21 @@ export function ActionForm({
     if (state.error) toast.error(state.error);
     else if (state.ok) {
       toast.success(state.message ?? "Saved");
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the save finished: nothing is unsaved now
+      setDirty(false);
       if (resetOnSuccess) ref.current?.reset();
       success.current?.();
     }
   }, [state, resetOnSuccess]);
   return (
-    <form ref={ref} action={formAction} className={className} onSubmit={confirm ? (e) => void (!window.confirm(confirm) && e.preventDefault()) : undefined}>
+    <form
+      ref={ref}
+      action={formAction}
+      className={cn("group/form", className)}
+      data-dirty={dirty || undefined}
+      onChange={() => setDirty(true)}
+      onSubmit={confirm ? (e) => void (!window.confirm(confirm) && e.preventDefault()) : undefined}
+    >
       {children}
     </form>
   );

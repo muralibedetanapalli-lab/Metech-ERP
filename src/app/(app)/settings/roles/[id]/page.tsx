@@ -120,8 +120,11 @@ export default async function AccessRolePage({ params, searchParams }: { params:
             ))}
           </>
         )}
-        <div>
+        {/* Always in view, however long the list: changes only apply once saved. */}
+        <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-3 rounded-t-xl border-t bg-background/95 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] backdrop-blur">
           <SubmitButton>{isNew ? "Create role" : "Save role"}</SubmitButton>
+          <span className="text-sm text-muted-foreground group-data-[dirty=true]/form:hidden">{isNew ? "Choose the access, then create the role." : "No unsaved changes."}</span>
+          <span className="hidden text-sm font-medium text-amber-700 group-data-[dirty=true]/form:inline">Unsaved changes: save to apply them to everyone with this role.</span>
         </div>
       </ActionForm>
 

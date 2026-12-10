@@ -83,8 +83,9 @@ export default async function SettingsPage() {
                       <input type="checkbox" name="active" defaultChecked={u.active} aria-label="Active" />
                       <Input name="password" type="password" placeholder="New password (optional)" autoComplete="new-password" />
                       <span className="text-xs text-muted-foreground">{u.lastLoginAt ? fmtDate(u.lastLoginAt) : "never"}</span>
-                      <SubmitButton size="sm" variant="outline">
-                        Update
+                      <SubmitButton size="sm" variant="outline" className="group-data-[dirty=true]/form:border-primary group-data-[dirty=true]/form:bg-primary group-data-[dirty=true]/form:text-primary-foreground">
+                        <span className="group-data-[dirty=true]/form:hidden">Update</span>
+                        <span className="hidden group-data-[dirty=true]/form:inline">Save change</span>
                       </SubmitButton>
                     </ActionForm>
                   </td>
