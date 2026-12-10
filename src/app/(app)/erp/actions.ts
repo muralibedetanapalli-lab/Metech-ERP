@@ -7,6 +7,7 @@ import { AppError } from "@/server/errors";
 import { parseRupees } from "@/lib/money";
 import { dayDate } from "@/lib/dates";
 import type { ActionState } from "@/lib/action-state";
+import { parseTenure } from "@/lib/items";
 
 const num = (fd: FormData, k: string, d = 0) => {
   const v = str(fd, k);
@@ -18,19 +19,28 @@ const num = (fd: FormData, k: string, d = 0) => {
 export async function saveItem(_p: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
     await requirePermission("erp.items.edit");
-    const opening = num(fd, "openingStock");
+    const kind = str(fd, "kind") === "SERVICE" ? "SERVICE" : "GOODS";
+    // Services aren't stocked: no opening stock or reorder level; they may have a tenure (subscriptions).
+    const opening = kind === "GOODS" ? num(fd, "openingStock") : 0;
+    let tenure;
+    try {
+      tenure = parseTenure(kind, str(fd, "tenureValue"), str(fd, "tenureUnit"));
+    } catch (e) {
+      throw new AppError(400, "TENURE", (e as Error).message);
+    }
     const item = await db.item.create({
       data: {
         sku: req(fd, "sku", "SKU").toUpperCase(),
         name: req(fd, "name", "Name"),
-        kind: str(fd, "kind") === "SERVICE" ? "SERVICE" : "GOODS",
+        kind,
+        ...tenure,
         hsnSac: str(fd, "hsnSac"),
         unit: str(fd, "unit") ?? "nos",
         salePrice: parseRupees(fd.get("salePrice")),
         purchasePrice: parseRupees(fd.get("purchasePrice")),
         taxRateBps: num(fd, "taxRateBps", 1800),
-        trackStock: str(fd, "kind") !== "SERVICE",
-        reorderLevel: num(fd, "reorderLevel"),
+        trackStock: kind === "GOODS",
+        reorderLevel: kind === "GOODS" ? num(fd, "reorderLevel") : 0,
         stock: opening,
       },
     });

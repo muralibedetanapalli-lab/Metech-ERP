@@ -1,5 +1,6 @@
 "use client";
 
+import { itemLineText } from "@/lib/items";
 import { centreOptions } from "@/lib/cost-centres";
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
@@ -73,7 +74,7 @@ export function InvoiceForm({
   defaultSourceId?: string;
   parties: { id: string; name: string; stateCode: string | null; gstin: string | null }[];
   accounts: { id: string; code: string; name: string }[];
-  items: { id: string; sku: string; name: string; hsnSac: string | null; salePrice: number; purchasePrice: number; taxRateBps: number }[];
+  items: { id: string; sku: string; name: string; hsnSac: string | null; salePrice: number; purchasePrice: number; taxRateBps: number; tenureValue?: number | null; tenureUnit?: string | null }[];
   costCentres: { id: string; code: string; name: string; kind: string }[];
   companyState: string;
   today: string;
@@ -106,7 +107,7 @@ export function InvoiceForm({
   const set = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const pickItem = (i: number, itemId: string) => {
     const it = items.find((x) => x.id === itemId);
-    set(i, it ? { itemId, description: it.name, hsnSac: it.hsnSac ?? "", rate: String((sales ? it.salePrice : it.purchasePrice) / 100), taxRateBps: it.taxRateBps } : { itemId: "" });
+    set(i, it ? { itemId, description: itemLineText(it), hsnSac: it.hsnSac ?? "", rate: String((sales ? it.salePrice : it.purchasePrice) / 100), taxRateBps: it.taxRateBps } : { itemId: "" });
   };
 
   const payload = JSON.stringify({

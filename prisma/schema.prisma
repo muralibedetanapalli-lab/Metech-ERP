@@ -515,6 +515,9 @@ model Item {
   trackStock    Boolean  @default(true)
   stock         Float    @default(0)
   reorderLevel  Float    @default(0)
+  /// Services sold for a period (e.g. a software subscription): 1 YEAR, 6 MONTH… Null = one-time / not a subscription.
+  tenureValue   Int?
+  tenureUnit    String? // MONTH | YEAR
   active        Boolean  @default(true)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
