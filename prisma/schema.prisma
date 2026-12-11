@@ -452,6 +452,9 @@ model Payment {
   reference      String?
   notes          String?
   journalEntryId String?     @unique
+  /// Voided receipts/payments keep their number; the journal entry is voided and invoice settlements undone.
+  voided         Boolean     @default(false)
+  voidReason     String?
   createdAt      DateTime    @default(now())
 
   allocations PaymentAllocation[]

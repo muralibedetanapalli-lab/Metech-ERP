@@ -268,6 +268,26 @@ export async function recordPayment(raw: PaymentInput, userId?: string, txIn?: T
   });
 }
 
+/**
+ * Void a receipt or payment: its journal entry is voided and every invoice it settled gets that amount back as due.
+ * The allocations are removed (the invoices can then be voided too); the number stays used.
+ */
+export async function voidPayment(paymentId: string, reason: string, txIn?: Tx) {
+  return withTx(txIn, async (tx) => {
+    const p = await tx.payment.findUniqueOrThrow({ where: { id: paymentId }, include: { allocations: true } });
+    if (p.voided) return p;
+    if (p.journalEntryId) await voidEntry(tx, p.journalEntryId, reason);
+    for (const a of p.allocations) {
+      const inv = await tx.invoice.findUniqueOrThrow({ where: { id: a.invoiceId } });
+      const paid = Math.max(0, inv.amountPaid - a.amount);
+      await tx.invoice.update({ where: { id: inv.id }, data: { amountPaid: paid, ...(inv.status === "VOID" ? {} : { status: paid <= 0 ? "POSTED" : paid >= inv.total ? "PAID" : "PARTIAL" }) } });
+    }
+    await tx.paymentAllocation.deleteMany({ where: { paymentId: p.id } });
+    const note = p.allocations.length ? ` Settled before: ${(await tx.invoice.findMany({ where: { id: { in: p.allocations.map((a) => a.invoiceId) } }, select: { number: true } })).map((i) => i.number).join(", ")}.` : "";
+    return tx.payment.update({ where: { id: p.id }, data: { voided: true, voidReason: `${reason.slice(0, 250)}${note}`.slice(0, 500) } });
+  });
+}
+
 // ───────────────────────────── Expenses ─────────────────────────────
 
 export const zExpenseInput = z.object({

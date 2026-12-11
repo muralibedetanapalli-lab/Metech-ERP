@@ -37,7 +37,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
               <td className={td}>{p.journalEntryId ? <Link href={`/accounting/journal/${p.journalEntryId}`} className="text-primary hover:underline">{p.number}</Link> : p.number}</td>
               <td className={td}>{fmtDate(p.date)}</td>
               <td className={td}>
-                <Pill tone={p.kind === "RECEIPT" ? "green" : "amber"}>{p.kind === "RECEIPT" ? "Receipt" : "Payment"}</Pill>
+                <Pill tone={p.kind === "RECEIPT" ? "green" : "amber"}>{p.kind === "RECEIPT" ? "Receipt" : "Payment"}</Pill> {p.voided && <Pill tone="red">void</Pill>}
               </td>
               <td className={td}>{p.party ? <Link href={`/crm/contacts/${p.party.id}`} className="hover:underline">{p.party.name}</Link> : "—"}</td>
               <td className={td}>{p.bankAccount.name}</td>
@@ -46,7 +46,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
                 {p.reference && <div className="text-xs text-muted-foreground">{p.reference}</div>}
               </td>
               <td className={td}>{p.allocations.map((a) => a.invoice.number).join(", ") || "—"}</td>
-              <td className={tdNum}>
+              <td className={`${tdNum} ${p.voided ? "text-muted-foreground line-through" : ""}`}>
                 <Money value={p.amount} />
               </td>
             </tr>

@@ -9,7 +9,7 @@ import { Money, PageHeader, Pill, T, fmtDate, td, tdNum } from "@/components/pag
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { voidJournal } from "../../actions";
+import { voidJournal, voidPaymentAction } from "../../actions";
 
 export default async function EntryPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -30,6 +30,7 @@ export default async function EntryPage({ params }: { params: Promise<{ id: stri
     if (e.sourceRef?.startsWith("invoice:")) return { href: `/accounting/invoices/${e.sourceRef.slice(8)}`, label: "Open invoice" };
     return null;
   })();
+  const payment = e.source === "RECEIPT" || e.source === "PAYMENT" ? await db.payment.findUnique({ where: { journalEntryId: e.id }, select: { id: true, number: true, kind: true, voided: true } }) : null;
   const total = e.lines.reduce((s, l) => s + l.debit, 0);
   return (
     <>
@@ -87,6 +88,13 @@ export default async function EntryPage({ params }: { params: Promise<{ id: stri
           </td>
         </tr>
       </T>
+      {payment && !payment.voided && can(user, "acc.payments.edit") && (
+        <ActionForm action={voidPaymentAction} confirm={`Void ${payment.number}? Its journal entry is reversed and any invoices it settled become due again.`} className="mt-6 flex max-w-lg gap-2">
+          <input type="hidden" name="id" value={payment.id} />
+          <Input name="reason" placeholder="Reason for voiding" required />
+          <SubmitButton variant="destructive">Void {payment.kind === "RECEIPT" ? "receipt" : "payment"}</SubmitButton>
+        </ActionForm>
+      )}
       {can(user, "acc.journal.edit") && !e.voided && ["MANUAL", "OPENING", "DUKAAN"].includes(e.source) && (
         <ActionForm action={voidJournal} className="mt-6 flex max-w-lg gap-2">
           <input type="hidden" name="id" value={e.id} />

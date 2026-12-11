@@ -7,7 +7,7 @@ import { db } from "@/server/db";
 import { requirePermission } from "@/server/auth/session";
 import { req, run, str } from "@/server/action";
 import { AppError } from "@/server/errors";
-import { createInvoice, recordExpense, recordPayment, updateExpense, voidInvoice } from "@/server/accounting/documents";
+import { createInvoice, recordExpense, recordPayment, updateExpense, voidInvoice, voidPayment } from "@/server/accounting/documents";
 import { post, voidEntry } from "@/server/accounting/ledger";
 import { parseRupees } from "@/lib/money";
 import { dayDate } from "@/lib/dates";
@@ -123,6 +123,14 @@ export async function saveJournal(_p: ActionState, fd: FormData): Promise<Action
   }, ACC_PATHS);
   if (r.ok) redirect(`/accounting/journal/${id}`);
   return r;
+}
+
+export async function voidPaymentAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    await requirePermission("acc.payments.edit");
+    const p = await voidPayment(req(fd, "id"), req(fd, "reason", "Reason"));
+    return `${p.number} voided`;
+  }, ACC_PATHS);
 }
 
 export async function voidJournal(_p: ActionState, fd: FormData): Promise<ActionState> {
