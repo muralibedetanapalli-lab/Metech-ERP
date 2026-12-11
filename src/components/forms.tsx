@@ -65,10 +65,25 @@ export function ActionForm({
   );
 }
 
-export function SubmitButton({ children, className, variant, size }: { children: React.ReactNode; className?: string; variant?: "default" | "outline" | "destructive" | "secondary" | "ghost"; size?: "default" | "sm" | "xs" | "lg" }) {
+export function SubmitButton({
+  children,
+  className,
+  variant,
+  size,
+  name,
+  value,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  variant?: "default" | "outline" | "destructive" | "secondary" | "ghost";
+  size?: "default" | "sm" | "xs" | "lg";
+  /** Sent with the form when this button submits it (lets one form have several submit buttons). */
+  name?: string;
+  value?: string;
+}) {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" disabled={pending} className={className} variant={variant} size={size}>
+    <Button type="submit" disabled={pending} className={className} variant={variant} size={size} name={name} value={value}>
       {pending && <Loader2 className="animate-spin" />}
       {children}
     </Button>

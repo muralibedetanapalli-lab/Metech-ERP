@@ -36,7 +36,7 @@ export async function saveInvoice(_p: ActionState, fd: FormData): Promise<Action
       )
     ).id;
   }, ACC_PATHS);
-  if (r.ok) redirect(`/accounting/invoices/${id}`);
+  if (r.ok) redirect(`/accounting/invoices/${id}${fd.get("then") === "download" ? "?download=1" : ""}`);
   return r;
 }
 

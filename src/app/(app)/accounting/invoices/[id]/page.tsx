@@ -11,9 +11,11 @@ import { Button } from "@/components/ui/button";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Input } from "@/components/ui/input";
 import { voidInvoiceAction } from "../../actions";
+import { AutoDownload } from "./auto-download";
 
-export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function InvoicePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ download?: string }> }) {
   const { id } = await params;
+  const { download } = await searchParams;
   const user = await requireUser();
   const inv = await db.invoice.findUnique({
     where: { id },
@@ -69,9 +71,15 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           <>
             <Button variant="outline" asChild>
               <a href={`/api/invoices/${inv.id}/pdf`} target="_blank">
-                <FileDown /> PDF
+                View PDF
               </a>
             </Button>
+            <Button variant="outline" asChild>
+              <a href={`/api/invoices/${inv.id}/pdf?download=1`} download>
+                <FileDown /> Download
+              </a>
+            </Button>
+            {download && <AutoDownload href={`/api/invoices/${inv.id}/pdf?download=1`} />}
             {writable && inv.docType === "INVOICE" && inv.status !== "VOID" && (
               <>
                 <Button variant="outline" asChild>

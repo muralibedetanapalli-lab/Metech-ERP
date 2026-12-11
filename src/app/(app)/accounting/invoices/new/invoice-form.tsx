@@ -3,7 +3,7 @@
 import { itemLineText } from "@/lib/items";
 import { centreOptions } from "@/lib/cost-centres";
 import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { FileDown, Plus, Trash2 } from "lucide-react";
 import { ActionForm, Field, NativeSelect, SelectField, SubmitButton } from "@/components/forms";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -303,8 +303,14 @@ export function InvoiceForm({
           <dd className="text-right font-semibold tabular-nums">{formatINR(totals.total)}</dd>
         </dl>
       </div>
-      <div>
+      <div className="flex flex-wrap gap-2">
         <SubmitButton>Post {note ? docLabel(kind, docType, true).toLowerCase() : sales ? (nonGst ? "bill of supply" : "invoice") : "bill"}</SubmitButton>
+        {sales && (
+          // Posts, then downloads the PDF straight away. It can still be downloaded later from the invoice.
+          <SubmitButton variant="outline" name="then" value="download">
+            <FileDown /> Post &amp; download PDF
+          </SubmitButton>
+        )}
       </div>
     </ActionForm>
   );
