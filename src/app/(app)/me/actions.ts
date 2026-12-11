@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { db } from "@/server/db";
 import { requireSelf, requireUser } from "@/server/auth/session";
 import { hashPassword, passwordPolicy, verifyPassword } from "@/server/auth/password";
@@ -72,7 +73,11 @@ export async function cancelMyLeaveAction(_p: ActionState, fd: FormData): Promis
 /** First sign-in with an issued password: set your own, then carry on into the app. */
 export async function setFirstPasswordAction(p: ActionState, fd: FormData): Promise<ActionState> {
   const r = await changeMyPasswordAction(p, fd);
-  if (r.ok) redirect("/");
+  if (r.ok) {
+    // The form lives in the shared layout: refresh it, otherwise redirecting to the same page keeps showing it.
+    revalidatePath("/", "layout");
+    redirect("/");
+  }
   return r;
 }
 
