@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { db } from "@/server/db";
 import { requireArea } from "@/server/auth/session";
 import { can } from "@/lib/permissions";
@@ -72,7 +73,15 @@ export default async function ItemsPage() {
             <tr key={i.id}>
               <td className={td}>{i.sku}</td>
               <td className={td}>
-                {i.name} {i.kind === "SERVICE" && <Pill>service</Pill>}
+                {writable ? (
+                  <Link href={`/erp/items/${i.id}`} className="text-primary hover:underline">
+                    {i.name}
+                  </Link>
+                ) : (
+                  i.name
+                )}{" "}
+                {i.kind === "SERVICE" && <Pill>service</Pill>}
+                {!i.active && <Pill>inactive</Pill>}
                 {tenureLabel(i.tenureValue, i.tenureUnit) && <div className="text-xs text-muted-foreground">Tenure: {tenureLabel(i.tenureValue, i.tenureUnit)}</div>}
               </td>
               <td className={td}>{i.hsnSac ?? "—"}</td>

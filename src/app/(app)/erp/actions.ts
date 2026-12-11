@@ -49,6 +49,36 @@ export async function saveItem(_p: ActionState, fd: FormData): Promise<ActionSta
   }, ["/erp/items"]);
 }
 
+/** Edit an item. Its type and stock stay as they are: stock changes go through adjustments, so the movement history adds up. */
+export async function updateItem(_p: ActionState, fd: FormData): Promise<ActionState> {
+  return run(async () => {
+    await requirePermission("erp.items.edit");
+    const item = await db.item.findUniqueOrThrow({ where: { id: req(fd, "id") } });
+    let tenure;
+    try {
+      tenure = parseTenure(item.kind, str(fd, "tenureValue"), str(fd, "tenureUnit"));
+    } catch (e) {
+      throw new AppError(400, "TENURE", (e as Error).message);
+    }
+    await db.item.update({
+      where: { id: item.id },
+      data: {
+        sku: req(fd, "sku", "SKU").toUpperCase(),
+        name: req(fd, "name", "Name"),
+        ...tenure,
+        hsnSac: str(fd, "hsnSac"),
+        unit: str(fd, "unit") ?? "nos",
+        salePrice: parseRupees(fd.get("salePrice")),
+        purchasePrice: parseRupees(fd.get("purchasePrice")),
+        taxRateBps: num(fd, "taxRateBps", 1800),
+        ...(item.trackStock ? { reorderLevel: num(fd, "reorderLevel") } : {}),
+        active: fd.get("active") === "on",
+      },
+    });
+    return "Item saved";
+  }, ["/erp/items", `/erp/items/${str(fd, "id") ?? ""}`]);
+}
+
 export async function adjustStock(_p: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
     await requirePermission("erp.items.edit");
