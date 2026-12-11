@@ -32,6 +32,8 @@ export interface SourceInvoice {
   date: string;
   placeOfSupply: string;
   total: number;
+  /** A Bill of Supply: notes against it carry no GST either. */
+  nonGst?: boolean;
   lines: { itemId: string | null; description: string; hsnSac: string | null; quantity: number; rate: number; discount: number; taxRateBps: number; accountId: string }[];
 }
 
@@ -67,11 +69,17 @@ export function InvoiceForm({
   docType = "INVOICE",
   sourceInvoices = [],
   defaultSourceId,
+  defaultItemId,
+  defaultNonGst = false,
 }: {
   kind: "SALES" | "PURCHASE";
   docType?: DocType;
   sourceInvoices?: SourceInvoice[];
   defaultSourceId?: string;
+  /** Start with one line for this item (e.g. billing the next term of a subscription). */
+  defaultItemId?: string;
+  /** Start as a non-GST bill (e.g. the company has no GSTIN). */
+  defaultNonGst?: boolean;
   parties: { id: string; name: string; stateCode: string | null; gstin: string | null }[];
   accounts: { id: string; code: string; name: string }[];
   items: { id: string; sku: string; name: string; hsnSac: string | null; salePrice: number; purchasePrice: number; taxRateBps: number; tenureValue?: number | null; tenureUnit?: string | null }[];
@@ -85,9 +93,16 @@ export function InvoiceForm({
   const initialSource = sourceInvoices.find((s) => s.id === defaultSourceId);
   const [sourceId, setSourceId] = useState(initialSource?.id ?? "");
   const [pos, setPos] = useState(initialSource?.placeOfSupply ?? party?.stateCode ?? companyState);
-  const [lines, setLines] = useState<Line[]>(initialSource ? fromSource(initialSource) : [blank()]);
   const sales = kind === "SALES";
+  const [lines, setLines] = useState<Line[]>(() => {
+    if (initialSource) return fromSource(initialSource);
+    const it = items.find((x) => x.id === defaultItemId);
+    return [it ? { ...blank(), itemId: it.id, description: itemLineText(it), hsnSac: it.hsnSac ?? "", rate: String((sales ? it.salePrice : it.purchasePrice) / 100), taxRateBps: it.taxRateBps } : blank()];
+  });
   const note = docType !== "INVOICE";
+  const [billOfSupply, setBillOfSupply] = useState(sales && !note && defaultNonGst);
+  // Notes follow the bill they adjust.
+  const nonGst = sales && (note ? !!sourceInvoices.find((s) => s.id === sourceId)?.nonGst : billOfSupply);
   const partySources = sourceInvoices.filter((s) => s.partyId === partyId);
   const pickSource = (id: string) => {
     setSourceId(id);
@@ -101,7 +116,7 @@ export function InvoiceForm({
   const supplierState = sales ? companyState : (party?.stateCode ?? companyState);
   const placeOfSupply = sales ? pos : companyState;
 
-  const parsed = lines.map((l) => ({ quantity: Number(l.quantity) || 0, rate: safeRupees(l.rate), discount: safeRupees(l.discount), taxRateBps: l.taxRateBps }));
+  const parsed = lines.map((l) => ({ quantity: Number(l.quantity) || 0, rate: safeRupees(l.rate), discount: safeRupees(l.discount), taxRateBps: nonGst ? 0 : l.taxRateBps }));
   const totals = computeInvoiceTotals(parsed, supplierState, placeOfSupply);
 
   const set = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
@@ -116,6 +131,7 @@ export function InvoiceForm({
     originalInvoiceId: note && sourceId ? sourceId : null,
     partyId,
     placeOfSupply,
+    nonGst,
     lines: lines
       .filter((l) => l.description.trim())
       .map((l) => ({ itemId: l.itemId || null, description: l.description, hsnSac: l.hsnSac || null, quantity: Number(l.quantity) || 0, rate: safeRupees(l.rate), discount: safeRupees(l.discount), taxRateBps: l.taxRateBps, accountId: l.accountId || null })),
@@ -161,8 +177,20 @@ export function InvoiceForm({
           <Field label={note ? "Vendor's note no." : "Supplier bill no."} name="vendorRef" />
         )}
         <SelectField label="Project / cost centre" name="costCentreId" placeholder="—" options={centreOptions(costCentres, { common: kind === "PURCHASE" })} />
-        <div className="text-xs text-muted-foreground md:col-span-2 md:self-end">
-          {totals.interState ? "Inter-state supply: IGST applies." : "Intra-state supply: CGST + SGST apply."}
+        <div className="grid gap-1 text-xs text-muted-foreground md:col-span-2 md:self-end">
+          {sales && !note && (
+            <label className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <input type="checkbox" checked={billOfSupply} onChange={(e) => setBillOfSupply(e.target.checked)} />
+              Non-GST bill (Bill of Supply)
+            </label>
+          )}
+          {nonGst
+            ? note
+              ? "Against a Bill of Supply: no GST on this note."
+              : "No GST is charged. It is numbered in its own Bill of Supply series and reported as an exempt / non-GST supply."
+            : totals.interState
+              ? "Inter-state supply: IGST applies."
+              : "Intra-state supply: CGST + SGST apply."}
         </div>
       </div>
 
@@ -211,13 +239,17 @@ export function InvoiceForm({
                   <Input value={l.discount} onChange={(e) => set(i, { discount: e.target.value })} inputMode="decimal" />
                 </td>
                 <td className="p-1.5">
-                  <NativeSelect value={l.taxRateBps} onChange={(e) => set(i, { taxRateBps: Number(e.target.value) })}>
-                    {GST_RATES_BPS.map((r) => (
-                      <option key={r} value={r}>
-                        {r / 100}%
-                      </option>
-                    ))}
-                  </NativeSelect>
+                  {nonGst ? (
+                    <span className="block px-2 py-2 text-muted-foreground">No GST</span>
+                  ) : (
+                    <NativeSelect value={l.taxRateBps} onChange={(e) => set(i, { taxRateBps: Number(e.target.value) })}>
+                      {GST_RATES_BPS.map((r) => (
+                        <option key={r} value={r}>
+                          {r / 100}%
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  )}
                 </td>
                 <td className="p-1.5">
                   <NativeSelect value={l.accountId} onChange={(e) => set(i, { accountId: e.target.value })} className="w-44">
@@ -252,9 +284,9 @@ export function InvoiceForm({
           <textarea id="notes" name="notesText" className="min-h-20 rounded-md border border-input bg-transparent px-3 py-2 text-sm" />
         </div>
         <dl className="grid min-w-64 grid-cols-2 gap-x-6 gap-y-1 rounded-xl border bg-card p-4 text-sm">
-          <dt className="text-muted-foreground">Taxable</dt>
+          <dt className="text-muted-foreground">{nonGst ? "Amount" : "Taxable"}</dt>
           <dd className="text-right tabular-nums">{formatINR(totals.taxableAmount)}</dd>
-          {totals.interState ? (
+          {nonGst ? null : totals.interState ? (
             <>
               <dt className="text-muted-foreground">IGST</dt>
               <dd className="text-right tabular-nums">{formatINR(totals.igst)}</dd>
@@ -272,7 +304,7 @@ export function InvoiceForm({
         </dl>
       </div>
       <div>
-        <SubmitButton>Post {note ? docLabel(kind, docType, true).toLowerCase() : sales ? "invoice" : "bill"}</SubmitButton>
+        <SubmitButton>Post {note ? docLabel(kind, docType, true).toLowerCase() : sales ? (nonGst ? "bill of supply" : "invoice") : "bill"}</SubmitButton>
       </div>
     </ActionForm>
   );

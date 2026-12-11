@@ -24,7 +24,7 @@ export async function invoicePdf(invoiceId: string) {
 
   const sales = inv.kind === "SALES";
   text(co.legalName ?? co.name, M, y, 16, bold);
-  const heading =
+  const heading = inv.nonGst && sales && inv.docType === "INVOICE" ? "BILL OF SUPPLY" :
     inv.docType === "CREDIT_NOTE" ? "CREDIT NOTE" : inv.docType === "DEBIT_NOTE" ? "DEBIT NOTE" : sales ? (inv.party.gstin ? "TAX INVOICE" : "INVOICE") : "PURCHASE BILL";
   right(heading, 555, y, 14, bold);
   y -= 16;
@@ -57,7 +57,15 @@ export async function invoicePdf(invoiceId: string) {
   y -= 10;
 
   const inter = inv.igst > 0;
-  const cols = [
+  const noTax = inv.nonGst;
+  const cols = noTax ? [
+    { label: "#", x: M, w: 18 },
+    { label: "Description", x: M + 18, w: 250 },
+    { label: "HSN/SAC", x: M + 268, w: 60 },
+    { label: "Qty", x: M + 328, w: 45, r: true },
+    { label: "Rate", x: M + 373, w: 70, r: true },
+    { label: "Amount", x: M + 443, w: 72, r: true },
+  ] : [
     { label: "#", x: M, w: 18 },
     { label: "Description", x: M + 18, w: 170 },
     { label: "HSN/SAC", x: M + 188, w: 50 },
@@ -74,7 +82,18 @@ export async function invoicePdf(invoiceId: string) {
   y -= 18;
   inv.lines.forEach((l, i) => {
     let d = pdfSafe(l.description);
-    while (font.widthOfTextAtSize(d, 8) > 165) d = d.slice(0, -1);
+    while (font.widthOfTextAtSize(d, 8) > (noTax ? 245 : 165)) d = d.slice(0, -1);
+    if (noTax) {
+      text(String(i + 1), cols[0].x + 2, y, 8);
+      text(d, cols[1].x + 2, y, 8);
+      text(l.hsnSac ?? "", cols[2].x + 2, y, 8);
+      right(String(l.quantity), cols[3].x + cols[3].w, y, 8);
+      right(amt(l.rate), cols[4].x + cols[4].w, y, 8);
+      right(amt(l.amount), 555, y, 8);
+      y -= 14;
+      page.drawLine({ start: { x: M, y: y + 9 }, end: { x: 555, y: y + 9 }, thickness: 0.3, color: rgb(0.85, 0.85, 0.85) });
+      return;
+    }
     text(String(i + 1), cols[0].x + 2, y, 8);
     text(d, cols[1].x + 2, y, 8);
     text(l.hsnSac ?? "", cols[2].x + 2, y, 8);
@@ -88,7 +107,7 @@ export async function invoicePdf(invoiceId: string) {
     page.drawLine({ start: { x: M, y: y + 9 }, end: { x: 555, y: y + 9 }, thickness: 0.3, color: rgb(0.85, 0.85, 0.85) });
   });
   y -= 8;
-  const totals: [string, number][] = [["Taxable value", inv.taxableAmount], ...(inter ? ([["IGST", inv.igst]] as [string, number][]) : ([["CGST", inv.cgst], ["SGST", inv.sgst]] as [string, number][])), ["Total", inv.total]];
+  const totals: [string, number][] = noTax ? [["Total", inv.total]] : [["Taxable value", inv.taxableAmount], ...(inter ? ([["IGST", inv.igst]] as [string, number][]) : ([["CGST", inv.cgst], ["SGST", inv.sgst]] as [string, number][])), ["Total", inv.total]];
   if (inv.amountPaid) totals.push(["Paid", inv.amountPaid], ["Balance due", inv.total - inv.amountPaid]);
   for (const [k, v] of totals) {
     const b = k === "Total" || k === "Balance due";
@@ -105,6 +124,7 @@ export async function invoicePdf(invoiceId: string) {
       y -= 11;
     }
   }
+  if (noTax) text("No GST charged on this bill.", M, 54, 8, font, rgb(0.35, 0.35, 0.35));
   text("This is a computer-generated document.", M, 40, 8, font, rgb(0.5, 0.5, 0.5));
   if (inv.status === "VOID") page.drawText("VOID", { x: 200, y: 420, size: 90, font: bold, color: rgb(0.85, 0.2, 0.2), opacity: 0.25 });
   return { bytes: Buffer.from(await pdf.save()), filename: `${inv.number.replace(/\//g, "-")}.pdf` };

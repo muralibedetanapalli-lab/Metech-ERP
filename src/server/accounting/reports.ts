@@ -302,13 +302,14 @@ export async function buildReport(type: ReportType, from: Date, to: Date): Promi
     }
     case "renewals": {
       const asOf = to.toISOString().slice(0, 10);
-      const list = await db.renewal.findMany({ where: { status: "ACTIVE" }, include: { costCentre: { select: { code: true } } }, orderBy: { renewalDate: "asc" } });
+      const list = await db.renewal.findMany({ where: { status: "ACTIVE" }, include: { costCentre: { select: { code: true } }, customer: { select: { name: true } } }, orderBy: { renewalDate: "asc" } });
       const rows = list.map((r) => {
         const left = timeLeft(r.renewalDate, asOf, r.remindDays);
         return {
           name: r.name,
+          side: r.direction === "BILL" ? "Customer subscription" : "We pay",
           type: RENEWAL_CATEGORIES[r.category as RenewalCategory] ?? r.category,
-          provider: r.provider ?? "",
+          provider: r.direction === "BILL" ? (r.customer?.name ?? "") : (r.provider ?? ""),
           project: r.costCentre?.code ?? "shared",
           start: r.startDate.toISOString().slice(0, 10),
           renewal: r.renewalDate.toISOString().slice(0, 10),
@@ -323,7 +324,7 @@ export async function buildReport(type: ReportType, from: Date, to: Date): Promi
         title: REPORT_TITLES[type],
         subtitle: `Active renewals as of ${asOf}`,
         columns: [
-          { key: "name", label: "Name" }, { key: "type", label: "Type" }, { key: "provider", label: "Provider" }, { key: "project", label: "Project" }, { key: "start", label: "Start" },
+          { key: "name", label: "Name" }, { key: "side", label: "Side" }, { key: "type", label: "Type" }, { key: "provider", label: "Provider / customer" }, { key: "project", label: "Project" }, { key: "start", label: "Start" },
           { key: "renewal", label: "Renewal date" }, { key: "days", label: "Days left" }, { key: "left", label: "Time left" }, { key: "cycle", label: "Cycle" },
           { key: "amount", label: "Price / cycle", money: true }, { key: "yearly", label: "Per year", money: true },
         ],

@@ -27,6 +27,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     },
   });
   if (!inv) notFound();
+  // Subscription terms this invoice started or extended (services sold with a tenure).
+  const terms = inv.kind === "SALES" ? await db.renewalEvent.findMany({ where: { invoiceId: inv.id }, include: { renewal: { select: { id: true, name: true, renewalDate: true } } } }) : [];
   if (!canView(user, inv.kind === "SALES" ? "acc.sales" : "acc.purchase")) redirect(`/?denied=${inv.kind === "SALES" ? "acc.sales" : "acc.purchase"}`);
   const sales = inv.kind === "SALES";
   const writable = can(user, sales ? "acc.sales.edit" : "acc.purchase.edit");
@@ -36,7 +38,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   return (
     <>
       <PageHeader
-        title={`${docLabel(inv.kind, inv.docType)} ${inv.number}`}
+        title={`${docLabel(inv.kind, inv.docType, false, inv.nonGst)} ${inv.number}`}
         description={
           <span className="flex flex-wrap items-center gap-2">
             <Pill tone={statusTone(inv.status)}>{statusLabel(inv.docType, inv.status)}</Pill>
@@ -118,6 +120,19 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           </tr>
         ))}
       </T>
+      {terms.length > 0 && (
+        <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm dark:border-emerald-900 dark:bg-emerald-950/40">
+          {terms.map((t) => (
+            <div key={t.id}>
+              Subscription{" "}
+              <Link href={`/erp/renewals/${t.renewal.id}`} className="font-medium text-primary hover:underline">
+                {t.renewal.name}
+              </Link>{" "}
+              · this invoice covers {fmtDate(t.periodFrom)} to {fmtDate(t.periodTo)}; renewal due {fmtDate(t.renewal.renewalDate)}
+            </div>
+          ))}
+        </div>
+      )}
       <div className="mt-4 grid gap-4 md:grid-cols-2">
         <Panel title={credit ? "Set-off" : "Payments & credit"}>
           {inv.noteReason && <p className="mb-3 text-sm">Reason: {inv.noteReason}</p>}
@@ -178,11 +193,16 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         </Panel>
         <Panel title="Totals">
           <dl className="grid grid-cols-2 gap-y-1 text-sm">
-            <dt className="text-muted-foreground">Taxable</dt>
+            <dt className="text-muted-foreground">{inv.nonGst ? "Amount" : "Taxable"}</dt>
             <dd className="text-right">
               <Money value={inv.taxableAmount} />
             </dd>
-            {inv.igst > 0 ? (
+            {inv.nonGst ? (
+              <>
+                <dt className="text-muted-foreground">GST</dt>
+                <dd className="text-right text-muted-foreground">Not charged (bill of supply)</dd>
+              </>
+            ) : inv.igst > 0 ? (
               <>
                 <dt className="text-muted-foreground">IGST</dt>
                 <dd className="text-right">

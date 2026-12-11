@@ -86,6 +86,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                   <Link href={`/accounting/invoices/${i.id}`} className="font-medium text-primary hover:underline">
                     {i.number}
                   </Link>
+                  {i.nonGst && i.docType === "INVOICE" && <div className="text-xs text-muted-foreground">Bill of supply · no GST</div>}
                   {i.docType !== "INVOICE" && (
                     <div className="text-xs text-muted-foreground">
                       {docLabel(kind, i.docType, true)}

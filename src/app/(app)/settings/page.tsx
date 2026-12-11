@@ -37,6 +37,7 @@ export default async function SettingsPage() {
               <Field label="PAN" name="pan" defaultValue={company.pan ?? ""} />
               <SelectField label="State (GST)" name="stateCode" defaultValue={company.stateCode} options={Object.entries(GST_STATES).sort(([a], [b]) => a.localeCompare(b)).map(([v, l]) => ({ value: v, label: `${v} · ${l}` }))} />
               <Field label="Invoice number prefix" name="invoicePrefix" defaultValue={company.invoicePrefix} />
+              <Field label="Non-GST bill prefix" name="billOfSupplyPrefix" defaultValue={company.billOfSupplyPrefix} hint="Bill of Supply series" />
               <Field label="Address" name="address" defaultValue={company.address ?? ""} className="md:col-span-3" />
               <Field label="Email" name="email" defaultValue={company.email ?? ""} />
               <Field label="Phone" name="phone" defaultValue={company.phone ?? ""} />

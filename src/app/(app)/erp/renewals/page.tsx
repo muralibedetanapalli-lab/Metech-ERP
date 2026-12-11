@@ -19,16 +19,18 @@ const VIEWS = [
   ["all", "All"],
 ] as const;
 
-export default async function RenewalsPage({ searchParams }: { searchParams: Promise<{ view?: string; category?: string; project?: string }> }) {
+export default async function RenewalsPage({ searchParams }: { searchParams: Promise<{ view?: string; category?: string; project?: string; side?: string }> }) {
   const user = await requireArea("erp.renewals");
   const sp = await searchParams;
   const view = VIEWS.some(([v]) => v === sp.view) ? sp.view! : "active";
   const category = sp.category && sp.category in RENEWAL_CATEGORIES ? (sp.category as RenewalCategory) : undefined;
+  // PAY: services we pay for. BILL: customers' subscriptions we bill (created by sales invoices).
+  const side = sp.side === "pay" ? "PAY" : sp.side === "bill" ? "BILL" : undefined;
   const today = todayIso();
   const [all, vendors, projects, accounts] = await Promise.all([
     db.renewal.findMany({
-      where: { ...(category ? { category } : {}), ...(sp.project ? { costCentreId: sp.project === "none" ? null : sp.project } : {}) },
-      include: { costCentre: { select: { id: true, code: true, name: true } } },
+      where: { ...(side ? { direction: side } : {}), ...(category ? { category } : {}), ...(sp.project ? { costCentreId: sp.project === "none" ? null : sp.project } : {}) },
+      include: { costCentre: { select: { id: true, code: true, name: true } }, customer: { select: { id: true, name: true } } },
       orderBy: { renewalDate: "asc" },
     }),
     lookups.parties({ isVendor: true }),
@@ -43,9 +45,10 @@ export default async function RenewalsPage({ searchParams }: { searchParams: Pro
   const dueSoon = active.filter((r) => r.left.urgency === "soon" || r.left.urgency === "due");
   const expired = active.filter((r) => r.left.urgency === "expired");
   const next30 = active.filter((r) => r.left.days >= 0 && r.left.days <= 30);
-  const yearly = active.reduce((s, r) => s + yearlyCost(r.amount, r.cycleMonths), 0);
+  const yearly = active.filter((r) => r.direction === "PAY").reduce((s, r) => s + yearlyCost(r.amount, r.cycleMonths), 0);
+  const yearlyBilled = active.filter((r) => r.direction === "BILL").reduce((s, r) => s + yearlyCost(r.amount, r.cycleMonths), 0);
   const qs = (patch: Record<string, string | undefined>) => {
-    const p = new URLSearchParams({ view, ...(category ? { category } : {}), ...(sp.project ? { project: sp.project } : {}) });
+    const p = new URLSearchParams({ view, ...(category ? { category } : {}), ...(sp.project ? { project: sp.project } : {}), ...(sp.side ? { side: sp.side } : {}) });
     for (const [k, v] of Object.entries(patch)) {
       if (v) p.set(k, v);
       else p.delete(k);
@@ -54,15 +57,25 @@ export default async function RenewalsPage({ searchParams }: { searchParams: Pro
   };
   return (
     <>
-      <PageHeader title="Renewals" description="Domains, hosting, SSL, email, software and other services you pay for on a cycle, with the time left before each one must be renewed." />
+      <PageHeader title="Renewals" description="Services you pay for on a cycle (domains, hosting, SSL, software…) and customers' subscriptions you bill for, with the time left before each one must be renewed. Selling a service that has a tenure adds or extends the customer's subscription here." />
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Expired" value={expired.length} tone={expired.length ? "bad" : undefined} href={qs({ view: "due" })} />
         <Stat label="Due within reminder window" value={dueSoon.length} hint="red: 7 days or less" href={qs({ view: "due" })} />
         <Stat label="Renewing in next 30 days" value={<Money value={next30.reduce((s, r) => s + r.amount, 0)} />} hint={`${next30.length} item(s), before GST`} />
-        <Stat label="Yearly cost (active)" value={<Money value={yearly} />} hint="before GST, all cycles converted to a year" />
+        {side === "BILL" ? (
+          <Stat label="Yearly subscription revenue" value={<Money value={yearlyBilled} />} hint="active customer subscriptions, before GST" />
+        ) : (
+          <Stat label="Yearly cost (active)" value={<Money value={yearly} />} hint={yearlyBilled ? <>before GST · subscriptions billed: <Money value={yearlyBilled} />/yr</> : "before GST, all cycles converted to a year"} />
+        )}
       </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+        {([[undefined, "Everything"], ["pay", "We pay"], ["bill", "Customer subscriptions"]] as const).map(([v, l]) => (
+          <Link key={l} href={qs({ side: v })} className={`rounded-full border px-3 py-1 ${sp.side === v || (!v && !side) ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>
+            {l}
+          </Link>
+        ))}
+        <span className="mx-1 border-l" />
         {VIEWS.map(([v, l]) => (
           <Link key={v} href={qs({ view: v })} className={`rounded-full border px-3 py-1 ${view === v ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>
             {l}
@@ -93,7 +106,8 @@ export default async function RenewalsPage({ searchParams }: { searchParams: Pro
                     {r.name}
                   </Link>
                   <div className="text-xs text-muted-foreground">
-                    {[r.provider, r.reference].filter(Boolean).join(" · ") || "—"}
+                    {r.direction === "BILL" && <Pill tone="green">customer</Pill>}{" "}
+                    {(r.direction === "BILL" ? [r.customer?.name, r.reference] : [r.provider, r.reference]).filter(Boolean).join(" · ") || "—"}
                     {r.autoRenew && " · auto-renew"}
                   </div>
                 </td>

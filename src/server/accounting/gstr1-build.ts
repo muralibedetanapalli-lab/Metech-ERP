@@ -7,6 +7,7 @@
  *  - b2cs   all other unregistered supplies, summed by place of supply and rate (net of their notes)
  *  - cdnr   credit / debit notes to registered customers
  *  - cdnur  credit / debit notes to unregistered customers on large inter-state (B2CL) invoices
+ *  - nil    non-GST bills (Bill of Supply) and notes against them, as exempt supplies (Table 8)
  *  - hsn    HSN/SAC summary, split into B2B and B2C
  *  - doc_issue  number ranges issued per series, with cancelled counts
  */
@@ -41,6 +42,8 @@ export interface Gstr1Doc {
   total: number;
   /** Credit / debit notes: total of the invoice they adjust, when linked. */
   originalTotal: number | null;
+  /** Bill of Supply (or a note against one): reported as an exempt supply, not in B2B / B2C. */
+  nonGst?: boolean;
   lines: Gstr1Line[];
 }
 
@@ -136,8 +139,15 @@ export function buildGstr1(input: { gstin: string | null; companyState: string; 
     sec.set(key, s);
   };
 
+  const nil = new Map<string, number>();
   for (const d of live) {
     const pos = d.placeOfSupply;
+    if (d.nonGst) {
+      const supTy = `${inter(d) ? "INTR" : "INTRA"}${d.gstin ? "B2B" : "B2C"}`;
+      nil.set(supTy, (nil.get(supTy) ?? 0) + sign(d) * taxable(d));
+      addSec("nil", "Non-GST / exempt supplies (8)", d);
+      continue;
+    }
     if (d.docType === "INVOICE") {
       if (d.gstin) {
         const list = b2b.get(d.gstin) ?? [];
@@ -205,12 +215,19 @@ export function buildGstr1(input: { gstin: string | null; companyState: string; 
 
   // ── Documents issued (Table 13): number ranges per series, including cancelled ones ──
   const docNum: Record<DocType, number> = { INVOICE: 1, DEBIT_NOTE: 4, CREDIT_NOTE: 5 };
+  // Each number series (prefix before the first "/") is its own range, e.g. tax invoices and bills of supply.
+  const series = (n: string) => n.split("/")[0];
   const docDet = (["INVOICE", "DEBIT_NOTE", "CREDIT_NOTE"] as DocType[])
     .map((t) => {
-      const all = input.docs.filter((d) => d.docType === t).sort((a, b) => a.number.localeCompare(b.number, "en", { numeric: true }));
-      if (!all.length) return null;
-      const cancel = all.filter((d) => d.void).length;
-      return { doc_num: docNum[t], docs: [{ num: 1, from: all[0].number, to: all[all.length - 1].number, totnum: all.length, cancel, net_issue: all.length - cancel }] };
+      const ofType = input.docs.filter((d) => d.docType === t);
+      if (!ofType.length) return null;
+      const groups = [...new Set(ofType.map((d) => series(d.number)))].sort();
+      const docs = groups.map((g, i) => {
+        const all = ofType.filter((d) => series(d.number) === g).sort((a, b) => a.number.localeCompare(b.number, "en", { numeric: true }));
+        const cancel = all.filter((d) => d.void).length;
+        return { num: i + 1, from: all[0].number, to: all[all.length - 1].number, totnum: all.length, cancel, net_issue: all.length - cancel };
+      });
+      return { doc_num: docNum[t], docs };
     })
     .filter(Boolean);
 
@@ -229,6 +246,7 @@ export function buildGstr1(input: { gstin: string | null; companyState: string; 
     }));
   if (cdnr.size) json.cdnr = [...cdnr.entries()].map(([ctin, nt]) => ({ ctin, nt }));
   if (cdnur.length) json.cdnur = cdnur;
+  if (nil.size) json.nil = { inv: [...nil.entries()].map(([sply_ty, v]) => ({ sply_ty, expt_amt: r2(v), nil_amt: 0, ngsup_amt: 0 })) };
   if (hsnMaps.b2b.size || hsnMaps.b2c.size) json.hsn = { hsn_b2b: hsnRows(hsnMaps.b2b), hsn_b2c: hsnRows(hsnMaps.b2c) };
   if (docDet.length) json.doc_issue = { doc_det: docDet };
 

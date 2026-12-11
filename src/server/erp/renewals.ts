@@ -71,6 +71,7 @@ export async function renew(id: string, raw: RenewInput, userId?: string) {
   return db.$transaction(async (tx) => {
     const r = await tx.renewal.findUniqueOrThrow({ where: { id } });
     if (r.status === "CANCELLED") throw new AppError(400, "CANCELLED", "Reactivate this renewal before renewing it");
+    if (r.direction === "BILL") throw new AppError(400, "BILL", "A customer subscription is renewed by billing it: create a sales invoice for the subscription item");
     const periodFrom = r.renewalDate;
     const periodTo = input.newRenewalDate ?? (r.cycleMonths > 0 ? addMonths(r.renewalDate, r.cycleMonths) : null);
     if (!periodTo) throw new AppError(400, "NO_DATE", "This renewal has no fixed cycle: enter the new renewal date");

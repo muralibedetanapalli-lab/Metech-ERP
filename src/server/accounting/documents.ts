@@ -1,4 +1,5 @@
 import "server-only";
+import { subscriptionsFromInvoice, undoSubscriptionsForInvoice } from "@/server/erp/subscriptions";
 import { z } from "zod";
 import { db, type Tx } from "@/server/db";
 import { AppError } from "@/server/errors";
@@ -25,6 +26,8 @@ export const zInvoiceInput = z.object({
   vendorRef: z.string().trim().max(60).optional().nullable(),
   notes: z.string().trim().max(1000).optional().nullable(),
   costCentreId: z.string().optional().nullable(),
+  /** Sales only: a non-GST bill (Bill of Supply). No GST is charged on any line; it has its own number series. */
+  nonGst: z.boolean().default(false),
   lines: z
     .array(
       z.object({
@@ -50,6 +53,11 @@ export type InvoiceInput = z.input<typeof zInvoiceInput>;
 export async function createInvoice(raw: InvoiceInput, userId?: string, opts: { tx?: Tx; number?: string } = {}) {
   const input = zInvoiceInput.parse(raw);
   return withTx(opts.tx, async (tx) => {
+    // Notes follow the bill they adjust: a note against a Bill of Supply carries no GST either.
+    const againstNonGst = input.originalInvoiceId ? (await tx.invoice.findUnique({ where: { id: input.originalInvoiceId }, select: { nonGst: true } }))?.nonGst : false;
+    if (input.kind === "PURCHASE" && input.nonGst) throw new AppError(400, "NON_GST_PURCHASE", "Non-GST applies to sales bills; for a supplier who charged no GST, use 0% on the lines");
+    if (input.docType !== "INVOICE" && input.originalInvoiceId) input.nonGst = !!againstNonGst;
+    if (input.nonGst) input.lines = input.lines.map((l) => ({ ...l, taxRateBps: 0 }));
     const company = await tx.companySettings.upsert({ where: { id: "company" }, create: {}, update: {} });
     const party = await tx.party.findUniqueOrThrow({ where: { id: input.partyId } });
     const sales = input.kind === "SALES";
@@ -73,7 +81,7 @@ export async function createInvoice(raw: InvoiceInput, userId?: string, opts: { 
     // A project app that issues its own GST invoices keeps its own numbers (its own series).
     if (opts.number && (await tx.invoice.findUnique({ where: { kind_number: { kind: input.kind, number: opts.number } }, select: { id: true } })))
       throw new AppError(409, "DUPLICATE_NUMBER", `Number ${opts.number} is already used`);
-    const number = opts.number ?? (await nextNumber(tx, docPrefix(input.kind, input.docType, company.invoicePrefix), input.date));
+    const number = opts.number ?? (await nextNumber(tx, docPrefix(input.kind, input.docType, company.invoicePrefix, input.nonGst, company.billOfSupplyPrefix), input.date));
     const invoice = await tx.invoice.create({
       data: {
         kind: input.kind,
@@ -81,6 +89,7 @@ export async function createInvoice(raw: InvoiceInput, userId?: string, opts: { 
         originalInvoiceId: original?.id ?? null,
         noteReason: note ? input.noteReason : null,
         costCentreId: input.costCentreId || null,
+        nonGst: input.nonGst,
         number,
         partyId: party.id,
         date: input.date,
@@ -152,6 +161,8 @@ export async function createInvoice(raw: InvoiceInput, userId?: string, opts: { 
         await tx.invoice.update({ where: { id: invoice.id }, data: { amountPaid: apply, status: apply >= totals.total ? "PAID" : "PARTIAL" } });
       }
     }
+    // Subscription services (items with a tenure) start or extend the customer's subscription renewal.
+    if (sales && input.docType === "INVOICE") await subscriptionsFromInvoice(tx, invoice.id);
     if (sales && !party.isCustomer) await tx.party.update({ where: { id: party.id }, data: { isCustomer: true } });
     if (!sales && !party.isVendor) await tx.party.update({ where: { id: party.id }, data: { isVendor: true } });
     return invoice;
@@ -164,6 +175,7 @@ export async function voidInvoice(invoiceId: string, reason: string, txIn?: Tx) 
     if (inv.status === "VOID") return inv;
     if (inv.allocations.length) throw new AppError(409, "HAS_PAYMENTS", "Void the payments against this invoice first");
     if (inv.adjustments.length) throw new AppError(409, "HAS_NOTES", `Void the credit / debit notes against this invoice first (${inv.adjustments.map((n) => n.number).join(", ")})`);
+    if (inv.kind === "SALES" && inv.docType === "INVOICE") await undoSubscriptionsForInvoice(tx, inv.id, inv.number);
     if (inv.journalEntryId) await voidEntry(tx, inv.journalEntryId, reason);
     for (const l of inv.lines) {
       if (!l.itemId) continue;

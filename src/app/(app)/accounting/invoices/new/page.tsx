@@ -14,7 +14,7 @@ const HELP: Record<DocType, string> = {
   DEBIT_NOTE: "Adds to an invoice: under-charging or extra charges after billing. It posts like an invoice and can be paid like one.",
 };
 
-export default async function NewInvoicePage({ searchParams }: { searchParams: Promise<{ kind?: string; partyId?: string; doc?: string; from?: string }> }) {
+export default async function NewInvoicePage({ searchParams }: { searchParams: Promise<{ kind?: string; partyId?: string; doc?: string; from?: string; itemId?: string }> }) {
   const sp = await searchParams;
   const kind = sp.kind === "PURCHASE" ? "PURCHASE" : "SALES";
   await requirePage(kind === "SALES" ? "acc.sales.edit" : "acc.purchase.edit");
@@ -31,7 +31,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
           where: { kind, docType: "INVOICE", status: { not: "VOID" } },
           orderBy: { date: "desc" },
           take: 300,
-          select: { id: true, number: true, partyId: true, date: true, placeOfSupply: true, total: true, vendorRef: true, lines: { orderBy: { sortOrder: "asc" } } },
+          select: { id: true, number: true, partyId: true, date: true, placeOfSupply: true, total: true, vendorRef: true, nonGst: true, lines: { orderBy: { sortOrder: "asc" } } },
         })
       : [],
   ]);
@@ -43,6 +43,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
     date: s.date.toISOString().slice(0, 10),
     placeOfSupply: s.placeOfSupply,
     total: s.total,
+    nonGst: s.nonGst,
     lines: s.lines.map((l) => ({ itemId: l.itemId, description: l.description, hsnSac: l.hsnSac, quantity: l.quantity, rate: l.rate, discount: l.discount, taxRateBps: l.taxRateBps, accountId: l.accountId })),
   }));
   const from = sourceInvoices.find((s) => s.id === sp.from);
@@ -62,6 +63,8 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
         defaultPartyId={from?.partyId ?? sp.partyId}
         sourceInvoices={sourceInvoices}
         defaultSourceId={from?.id}
+        defaultNonGst={!company.gstin}
+        defaultItemId={!note && items.some((i) => i.id === sp.itemId) ? sp.itemId : undefined}
       />
     </>
   );

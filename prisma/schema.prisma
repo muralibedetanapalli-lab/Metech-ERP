@@ -76,6 +76,8 @@ model CompanySettings {
   phone                 String?
   fyStartMonth          Int      @default(4) // April
   invoicePrefix         String   @default("MS")
+  /// Number series for non-GST sales bills (Bill of Supply).
+  billOfSupplyPrefix    String   @default("BOS")
   /// Optional GST on Dukaan platform commission, in bps (0 = book commission as-is).
   commissionGstBps      Int      @default(0)
   /// Bank/cash account used for Dukaan payouts (shop settlements, dealer and rider payouts).
@@ -142,13 +144,14 @@ model Party {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  deals        Deal[]
-  activities   Activity[]
-  invoices     Invoice[]
-  payments     Payment[]
-  journalLines JournalLine[]
-  expenses     Expense[]
-  renewals     Renewal[]
+  deals         Deal[]
+  activities    Activity[]
+  invoices      Invoice[]
+  payments      Payment[]
+  journalLines  JournalLine[]
+  expenses      Expense[]
+  renewals      Renewal[]     @relation("RenewalVendor")
+  subscriptions Renewal[]     @relation("RenewalCustomer")
 
   @@unique([extSource, extType, extId])
   @@index([kind, archived])
@@ -373,6 +376,8 @@ model Invoice {
   date              DateTime
   dueDate           DateTime?
   placeOfSupply     String // GST state code
+  /// Sales bill without GST (Bill of Supply): for non-GST customers' bills, exempt supplies or when not GST-registered.
+  nonGst            Boolean        @default(false)
   status            InvoiceStatus  @default(DRAFT)
   taxableAmount     Int            @default(0)
   cgst              Int            @default(0)
@@ -394,8 +399,10 @@ model Invoice {
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 
-  lines       InvoiceLine[]
-  allocations PaymentAllocation[]
+  lines         InvoiceLine[]
+  allocations   PaymentAllocation[]
+  /// Customer subscriptions this invoice started.
+  subscriptions Renewal[]
 
   @@unique([kind, number])
   @@index([partyId])
@@ -524,6 +531,7 @@ model Item {
 
   invoiceLines InvoiceLine[]
   movements    StockMovement[]
+  renewals     Renewal[]
 }
 
 model StockMovement {
@@ -741,52 +749,65 @@ model SyncEvent {
 
 /// Something Veloft pays for on a cycle: domains, hosting, SSL, email, software, cloud, licences.
 model Renewal {
-  id           String      @id @default(cuid())
-  name         String // e.g. "veloft.in", "Google Workspace (5 seats)"
-  category     String      @default("DOMAIN") // DOMAIN | HOSTING | SSL | EMAIL | SOFTWARE | CLOUD | LICENSE | OTHER
-  provider     String? // e.g. "GoDaddy", "Microsoft Azure"
-  reference    String? // account / order / customer id at the provider
-  vendorId     String?
-  vendor       Party?      @relation(fields: [vendorId], references: [id], onDelete: SetNull)
-  costCentreId String?
-  costCentre   CostCentre? @relation(fields: [costCentreId], references: [id], onDelete: SetNull)
+  id              String      @id @default(cuid())
+  name            String // e.g. "veloft.in", "Google Workspace (5 seats)"
+  category        String      @default("DOMAIN") // DOMAIN | HOSTING | SSL | EMAIL | SOFTWARE | CLOUD | LICENSE | OTHER
+  provider        String? // e.g. "GoDaddy", "Microsoft Azure"
+  reference       String? // account / order / customer id at the provider
+  vendorId        String?
+  vendor          Party?      @relation("RenewalVendor", fields: [vendorId], references: [id], onDelete: SetNull)
+  /// PAY: something we pay a vendor for (domain, hosting…). BILL: a customer's subscription we bill them for.
+  direction       String      @default("PAY")
+  /// BILL renewals: the customer, the subscription item, and the sales invoice that started it.
+  customerId      String?
+  customer        Party?      @relation("RenewalCustomer", fields: [customerId], references: [id], onDelete: SetNull)
+  itemId          String?
+  item            Item?       @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  sourceInvoiceId String?
+  sourceInvoice   Invoice?    @relation(fields: [sourceInvoiceId], references: [id], onDelete: SetNull)
+  costCentreId    String?
+  costCentre      CostCentre? @relation(fields: [costCentreId], references: [id], onDelete: SetNull)
   /// First purchased / service start.
-  startDate    DateTime
+  startDate       DateTime
   /// When the current term ends and it must be renewed (expiry date).
-  renewalDate  DateTime
+  renewalDate     DateTime
   /// Term length in months (12 = yearly); 0 = no fixed cycle (set the next date by hand).
-  cycleMonths  Int         @default(12)
+  cycleMonths     Int         @default(12)
   /// Expected renewal price before GST, in paise.
-  amount       Int         @default(0)
-  gstRateBps   Int         @default(1800)
+  amount          Int         @default(0)
+  gstRateBps      Int         @default(1800)
   /// Expense account renewals are booked to (default: Cloud & software).
-  accountId    String?
-  autoRenew    Boolean     @default(false)
+  accountId       String?
+  autoRenew       Boolean     @default(false)
   /// Show it as "due soon" this many days before the renewal date.
-  remindDays   Int         @default(30)
-  status       String      @default("ACTIVE") // ACTIVE | CANCELLED
-  notes        String?
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  remindDays      Int         @default(30)
+  status          String      @default("ACTIVE") // ACTIVE | CANCELLED
+  notes           String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
 
   history RenewalEvent[]
 
   @@index([status, renewalDate])
+  @@index([direction, customerId, itemId])
 }
 
 /// One renewal that was paid: the term it covers and the expense it was booked as.
 model RenewalEvent {
-  id         String   @id @default(cuid())
-  renewalId  String
-  renewal    Renewal  @relation(fields: [renewalId], references: [id], onDelete: Cascade)
-  paidOn     DateTime
-  periodFrom DateTime
-  periodTo   DateTime
-  amount     Int // before GST, paise
-  gstAmount  Int      @default(0)
-  expenseId  String?
-  note       String?
-  createdAt  DateTime @default(now())
+  id              String    @id @default(cuid())
+  renewalId       String
+  renewal         Renewal   @relation(fields: [renewalId], references: [id], onDelete: Cascade)
+  paidOn          DateTime
+  periodFrom      DateTime
+  periodTo        DateTime
+  amount          Int // before GST, paise
+  gstAmount       Int       @default(0)
+  expenseId       String?
+  /// BILL renewals: the sales invoice that billed this term, and the renewal date before it (to undo a void).
+  invoiceId       String?
+  prevRenewalDate DateTime?
+  note            String?
+  createdAt       DateTime  @default(now())
 
   @@index([renewalId, paidOn])
 }

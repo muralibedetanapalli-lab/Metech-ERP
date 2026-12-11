@@ -25,7 +25,13 @@ export default async function RenewalPage({ params }: { params: Promise<{ id: st
   const user = await requireArea("erp.renewals");
   const r = await db.renewal.findUnique({
     where: { id },
-    include: { vendor: { select: { id: true, name: true } }, costCentre: { select: { id: true, code: true, name: true } }, history: { orderBy: { paidOn: "desc" } } },
+    include: {
+      vendor: { select: { id: true, name: true } },
+      customer: { select: { id: true, name: true } },
+      item: { select: { id: true, name: true, sku: true } },
+      sourceInvoice: { select: { id: true, number: true } },
+      costCentre: { select: { id: true, code: true, name: true } }, history: { orderBy: { paidOn: "desc" } },
+    },
   });
   if (!r) notFound();
   const [vendors, projects, accounts, banks] = await Promise.all([lookups.parties({ isVendor: true }), lookups.costCentres(), lookups.accounts(), lookups.bankAccounts()]);
@@ -39,13 +45,19 @@ export default async function RenewalPage({ params }: { params: Promise<{ id: st
   const account = r.accountId ? accounts.find((a) => a.id === r.accountId) : accounts.find((a) => a.code === "5310");
   const writable = can(user, "erp.renewals.edit");
   const canBook = can(user, "acc.expenses.edit");
+  // A customer's subscription, started and extended by sales invoices for a service with a tenure.
+  const billed = r.direction === "BILL";
+  const canBill = can(user, "acc.sales.edit");
+  const invoiceIds = billed ? r.history.map((h) => h.invoiceId).filter((x): x is string => !!x) : [];
+  const invoices = invoiceIds.length ? await db.invoice.findMany({ where: { id: { in: invoiceIds } }, select: { id: true, number: true, status: true } }) : [];
+  const nextInvoiceUrl = billed && r.customer ? `/accounting/invoices/new?kind=SALES&partyId=${r.customer.id}${r.item ? `&itemId=${r.item.id}` : ""}` : null;
   return (
     <>
       <PageHeader
         title={r.name}
         description={
           <span className="flex flex-wrap items-center gap-2">
-            <Pill>{RENEWAL_CATEGORIES[r.category as RenewalCategory] ?? r.category}</Pill>
+            {billed ? <Pill tone="green">customer subscription</Pill> : <Pill>{RENEWAL_CATEGORIES[r.category as RenewalCategory] ?? r.category}</Pill>}
             {r.provider && <span>{r.provider}</span>}
             {r.reference && <span>· {r.reference}</span>}
             {r.costCentre && (
@@ -95,15 +107,45 @@ export default async function RenewalPage({ params }: { params: Promise<{ id: st
           </dd>
           <dt className="text-muted-foreground">Per year</dt>
           <dd>{r.cycleMonths ? <Money value={yearlyCost(r.amount, r.cycleMonths)} /> : "—"}</dd>
-          <dt className="text-muted-foreground">Vendor</dt>
-          <dd>{r.vendor ? <Link href={`/crm/contacts/${r.vendor.id}`} className="text-primary hover:underline">{r.vendor.name}</Link> : "—"}</dd>
-          <dt className="text-muted-foreground">Booked to</dt>
-          <dd>{account ? `${account.code} · ${account.name}` : "—"}</dd>
+          {billed ? (
+            <>
+              <dt className="text-muted-foreground">Customer</dt>
+              <dd>{r.customer ? <Link href={`/crm/contacts/${r.customer.id}`} className="text-primary hover:underline">{r.customer.name}</Link> : "—"}</dd>
+              <dt className="text-muted-foreground">Item</dt>
+              <dd>{r.item ? <Link href="/erp/items" className="text-primary hover:underline">{r.item.name}</Link> : "—"}</dd>
+              <dt className="text-muted-foreground">First invoice</dt>
+              <dd>{r.sourceInvoice ? <Link href={`/accounting/invoices/${r.sourceInvoice.id}`} className="text-primary hover:underline">{r.sourceInvoice.number}</Link> : "—"}</dd>
+            </>
+          ) : (
+            <>
+              <dt className="text-muted-foreground">Vendor</dt>
+              <dd>{r.vendor ? <Link href={`/crm/contacts/${r.vendor.id}`} className="text-primary hover:underline">{r.vendor.name}</Link> : "—"}</dd>
+              <dt className="text-muted-foreground">Booked to</dt>
+              <dd>{account ? `${account.code} · ${account.name}` : "—"}</dd>
+            </>
+          )}
         </dl>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {active && writable && (
+        {active && billed && (
+          <Panel title="Bill the next term" className="scroll-mt-4">
+            <div id="renew" />
+            <p className="text-sm text-muted-foreground">
+              Renew this subscription by invoicing the customer for {r.item?.name ?? "the subscription item"}. When the invoice is saved, the term runs on from{" "}
+              {fmtDate(r.renewalDate)}
+              {nextDate && <> to {fmtDate(nextDate)}</>}. Voiding that invoice takes the term back off.
+            </p>
+            {nextInvoiceUrl && canBill ? (
+              <Link href={nextInvoiceUrl} className="mt-3 inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+                Create renewal invoice →
+              </Link>
+            ) : (
+              <p className="mt-3 text-xs text-muted-foreground">Ask someone with access to sales invoices to bill it.</p>
+            )}
+          </Panel>
+        )}
+        {active && writable && !billed && (
           <Panel title="Renew" className="scroll-mt-4" >
             <div id="renew" />
             <ActionForm key={day(r.renewalDate)} action={renewAction} className="grid gap-3 md:grid-cols-2">
@@ -137,7 +179,7 @@ export default async function RenewalPage({ params }: { params: Promise<{ id: st
           {r.history.length === 0 ? (
             <Empty>Not renewed in the ERP yet.</Empty>
           ) : (
-            <T head={["Paid", "Period", <span key="a" className="block text-right">Amount</span>, ""]}>
+            <T head={[billed ? "Billed" : "Paid", "Period", <span key="a" className="block text-right">Amount</span>, ""]}>
               {r.history.map((h) => (
                 <tr key={h.id}>
                   <td className={td}>{fmtDate(h.paidOn)}</td>
@@ -151,14 +193,34 @@ export default async function RenewalPage({ params }: { params: Promise<{ id: st
                     <Money value={h.amount + h.gstAmount} />
                     {h.gstAmount > 0 && <div className="text-xs text-muted-foreground">incl. GST <Money value={h.gstAmount} /></div>}
                   </td>
-                  <td className={td}>{h.expenseId ? <Link href="/accounting/expenses" className="text-xs text-primary hover:underline">expense</Link> : <span className="text-xs text-muted-foreground">not booked</span>}</td>
+                  <td className={td}>
+                    {h.invoiceId ? (
+                      <Link href={`/accounting/invoices/${h.invoiceId}`} className="text-xs text-primary hover:underline">
+                        {invoices.find((i) => i.id === h.invoiceId)?.number ?? "invoice"}
+                      </Link>
+                    ) : h.expenseId ? (
+                      <Link href="/accounting/expenses" className="text-xs text-primary hover:underline">expense</Link>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">not booked</span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </T>
           )}
         </Panel>
 
-        {writable && (
+        {writable && billed && (
+          <Panel title="Subscription status">
+            <p className="mb-3 text-sm text-muted-foreground">Dates and price come from the invoices. Mark it as cancelled when the customer stops, so it no longer shows as due.</p>
+            <ActionForm action={setStatusAction}>
+              <input type="hidden" name="id" value={r.id} />
+              <input type="hidden" name="status" value={active ? "CANCELLED" : "ACTIVE"} />
+              <SubmitButton variant="outline">{active ? "Mark as cancelled (customer not renewing)" : "Reactivate"}</SubmitButton>
+            </ActionForm>
+          </Panel>
+        )}
+        {writable && !billed && (
           <Panel title="Details" className="lg:col-span-2">
             <ActionForm key={r.updatedAt.getTime()} action={saveRenewal} resetOnSuccess={false} className="grid gap-3 md:grid-cols-4">
               <input type="hidden" name="id" value={r.id} />

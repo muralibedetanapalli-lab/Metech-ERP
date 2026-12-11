@@ -20,7 +20,7 @@ export async function gstr1ForMonth(month: string) {
     db.companySettings.upsert({ where: { id: "company" }, create: {}, update: {} }),
     db.invoice.findMany({
       where: { kind: "SALES", date: { gte: from, lte: to } },
-      include: { party: { select: { name: true, gstin: true } }, lines: { include: { item: { select: { unit: true, kind: true } } } }, originalInvoice: { select: { total: true } } },
+      include: { party: { select: { name: true, gstin: true } }, lines: { include: { item: { select: { unit: true, kind: true } } } }, originalInvoice: { select: { total: true, nonGst: true } } },
       orderBy: [{ date: "asc" }, { number: "asc" }],
     }),
     accountSums({ from, to }),
@@ -37,6 +37,7 @@ export async function gstr1ForMonth(month: string) {
     placeOfSupply: i.placeOfSupply,
     total: i.total,
     originalTotal: i.originalInvoice?.total ?? null,
+    nonGst: i.nonGst || !!i.originalInvoice?.nonGst,
     lines: i.lines.map((l) => ({
       description: l.description,
       hsnSac: l.hsnSac,

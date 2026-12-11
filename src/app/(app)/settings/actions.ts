@@ -26,6 +26,7 @@ export async function saveCompany(_p: ActionState, fd: FormData): Promise<Action
       email: str(fd, "email"),
       phone: str(fd, "phone"),
       invoicePrefix: (str(fd, "invoicePrefix") ?? "MS").replace(/[^A-Za-z0-9-]/g, "").slice(0, 8) || "MS",
+      billOfSupplyPrefix: (str(fd, "billOfSupplyPrefix") ?? "BOS").replace(/[^A-Za-z0-9-]/g, "").slice(0, 8) || "BOS",
     };
     await db.companySettings.upsert({ where: { id: "company" }, create: data, update: data });
     return "Company profile saved";
