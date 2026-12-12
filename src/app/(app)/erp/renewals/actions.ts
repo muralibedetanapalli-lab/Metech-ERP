@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { requirePermission } from "@/server/auth/session";
 import { req, run, str } from "@/server/action";
 import { AppError } from "@/server/errors";
-import { createRenewal, deleteRenewal, renew, setRenewalStatus, updateRenewal, type RenewalInput } from "@/server/erp/renewals";
+import { createRenewal, deleteRenewal, renew, setRenewalDates, setRenewalStatus, updateRenewal, type RenewalInput } from "@/server/erp/renewals";
 import { parseRupees } from "@/lib/money";
 import { dayDate } from "@/lib/dates";
 import type { ActionState } from "@/lib/action-state";
@@ -85,6 +85,15 @@ export async function setStatusAction(_p: ActionState, fd: FormData): Promise<Ac
     const status = req(fd, "status") === "CANCELLED" ? "CANCELLED" : "ACTIVE";
     await setRenewalStatus(id, status);
     return status === "CANCELLED" ? "Marked as cancelled (not renewing)" : "Reactivated";
+  }, [...PATHS, `/erp/renewals/${id}`]);
+}
+
+export async function setDatesAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const id = req(fd, "id");
+  return run(async () => {
+    await requirePermission("erp.renewals.edit");
+    await setRenewalDates(id, dayDate(req(fd, "startDate", "Start date")), dayDate(req(fd, "renewalDate", "Renewal date")));
+    return "Dates saved";
   }, [...PATHS, `/erp/renewals/${id}`]);
 }
 

@@ -10,7 +10,7 @@ import { RENEWAL_CATEGORIES, addMonths, calendarDiff, cycleLabel, daysBetween, t
 import { Empty, Money, PageHeader, Panel, Pill, T, fmtDate, isoDate, td, tdNum } from "@/components/page";
 import { ActionForm, Field, SelectField, SubmitButton } from "@/components/forms";
 import { RenewalFields } from "../renewal-fields";
-import { deleteAction, renewAction, saveRenewal, setStatusAction } from "../actions";
+import { deleteAction, renewAction, saveRenewal, setDatesAction, setStatusAction } from "../actions";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -211,8 +211,16 @@ export default async function RenewalPage({ params }: { params: Promise<{ id: st
         </Panel>
 
         {writable && billed && (
-          <Panel title="Subscription status">
-            <p className="mb-3 text-sm text-muted-foreground">Dates and price come from the invoices. Mark it as cancelled when the customer stops, so it no longer shows as due.</p>
+          <Panel title="Subscription">
+            <ActionForm key={r.updatedAt.getTime()} action={setDatesAction} resetOnSuccess={false} className="mb-4 grid gap-3 border-b pb-4 sm:grid-cols-2">
+              <input type="hidden" name="id" value={r.id} />
+              <Field label="Start date" name="startDate" type="date" required defaultValue={day(r.startDate)} />
+              <Field label="Renewal date (next due)" name="renewalDate" type="date" required defaultValue={day(r.renewalDate)} hint="The current term ends here" />
+              <div>
+                <SubmitButton>Save dates</SubmitButton>
+              </div>
+            </ActionForm>
+            <p className="mb-3 text-sm text-muted-foreground">Each invoice for this subscription moves the renewal date on. Mark it as cancelled when the customer stops, so it no longer shows as due.</p>
             <ActionForm action={setStatusAction}>
               <input type="hidden" name="id" value={r.id} />
               <input type="hidden" name="status" value={active ? "CANCELLED" : "ACTIVE"} />

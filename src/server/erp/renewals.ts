@@ -47,6 +47,23 @@ export async function updateRenewal(id: string, raw: RenewalInput) {
   return db.renewal.update({ where: { id }, data: input });
 }
 
+/**
+ * Correct a renewal's dates: when it started and when it is next due. For a customer subscription the latest billed
+ * term ends on the new due date too, so its history stays consistent.
+ */
+export async function setRenewalDates(id: string, startDate: Date, renewalDate: Date) {
+  if (renewalDate.getTime() <= startDate.getTime()) throw new AppError(400, "BAD_DATE", "The renewal date must be after the start date");
+  return db.$transaction(async (tx) => {
+    const r = await tx.renewal.findUniqueOrThrow({ where: { id }, include: { history: { orderBy: { periodTo: "desc" }, take: 1 } } });
+    const latest = r.history[0];
+    if (latest?.periodFrom && latest.periodFrom.getTime() >= renewalDate.getTime()) {
+      throw new AppError(400, "BAD_DATE", `The renewal date must be after the start of the latest term (${latest.periodFrom.toISOString().slice(0, 10)})`);
+    }
+    if (latest && r.direction === "BILL") await tx.renewalEvent.update({ where: { id: latest.id }, data: { periodTo: renewalDate } });
+    return tx.renewal.update({ where: { id }, data: { startDate, renewalDate } });
+  });
+}
+
 export const zRenewInput = z.object({
   paidOn: z.coerce.date(),
   /** End of the new term; defaults to the current renewal date + one cycle. */

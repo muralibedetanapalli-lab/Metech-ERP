@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
 import { createInvoice, voidInvoice } from "@/server/accounting/documents";
-import { renew } from "@/server/erp/renewals";
+import { renew, setRenewalDates } from "@/server/erp/renewals";
 import { resetDb } from "./helpers";
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -73,5 +73,17 @@ describe("subscriptions from sales invoices", () => {
     expect([day(sub.startDate), day(sub.renewalDate)]).toEqual(["2027-01-01", "2028-01-01"]);
     const [term] = await db.renewalEvent.findMany();
     expect([day(term.periodFrom!), day(term.periodTo!)]).toEqual(["2027-01-01", "2028-01-01"]);
+  });
+
+  it("lets the subscription dates be corrected, keeping the latest term in step", async () => {
+    const { yearly, sell } = await setup();
+    await sell("2026-12-10", yearly.id);
+    const sub = await db.renewal.findFirstOrThrow();
+    await expect(setRenewalDates(sub.id, d("2026-12-10"), d("2026-12-01"))).rejects.toThrow(/after the start date/);
+    await expect(setRenewalDates(sub.id, d("2026-01-01"), d("2026-12-05"))).rejects.toThrow(/latest term/);
+    const after = await setRenewalDates(sub.id, d("2026-12-01"), d("2027-12-01"));
+    expect([day(after.startDate), day(after.renewalDate)]).toEqual(["2026-12-01", "2027-12-01"]);
+    const [term] = await db.renewalEvent.findMany({ where: { renewalId: sub.id } });
+    expect(day(term.periodTo!)).toBe("2027-12-01");
   });
 });

@@ -148,6 +148,10 @@ export function InvoiceForm({
     const it = items.find((x) => x.id === itemId);
     set(i, it ? itemFields(it, lines[i]?.periodFrom || today) : { itemId: "" });
   };
+  const hasTenure = (itemId: string) => {
+    const it = items.find((x) => x.id === itemId);
+    return !!it && !!periodEndIso("2000-01-01", it.tenureValue, it.tenureUnit);
+  };
   // Changing the start of a subscription's period moves its end by the item's tenure.
   const setPeriodFrom = (i: number, from: string) => {
     const it = items.find((x) => x.id === lines[i]?.itemId);
@@ -236,7 +240,7 @@ export function InvoiceForm({
       </div>
 
       <div className="overflow-x-auto rounded-xl border bg-card">
-        <table className="w-full min-w-[960px] text-sm">
+        <table className="w-full min-w-[1180px] text-sm">
           <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
             <tr>
               <th className="p-2">Item</th>
@@ -264,21 +268,29 @@ export function InvoiceForm({
                     ))}
                   </NativeSelect>
                 </td>
-                <td className="p-1.5">
+                <td className="min-w-72 p-1.5">
                   <Input value={l.description} onChange={(e) => set(i, { description: e.target.value })} placeholder="Description" />
                   {l.period ? (
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                      <span>Period</span>
-                      <Input type="date" value={l.periodFrom} onChange={(e) => setPeriodFrom(i, e.target.value)} className="h-8 w-36" aria-label="Service period from" required />
-                      <span>to</span>
-                      <Input type="date" value={l.periodTo} min={l.periodFrom || undefined} onChange={(e) => set(i, { periodTo: e.target.value })} className="h-8 w-36" aria-label="Service period to" required />
-                      <button type="button" className="hover:text-foreground hover:underline" onClick={() => set(i, { period: false, periodFrom: "", periodTo: "" })}>
-                        Remove
-                      </button>
+                    <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                      <label className="grid gap-1">
+                        <span className="font-medium">Start date</span>
+                        <Input type="date" value={l.periodFrom} onChange={(e) => setPeriodFrom(i, e.target.value)} className="h-8" required />
+                      </label>
+                      <label className="grid gap-1">
+                        <span className="font-medium">End date</span>
+                        <Input type="date" value={l.periodTo} min={l.periodFrom || undefined} onChange={(e) => set(i, { periodTo: e.target.value })} className="h-8" required />
+                      </label>
+                      {hasTenure(l.itemId) ? (
+                        <span className="col-span-2 text-muted-foreground">The subscription runs from the start date; the end date follows its tenure.</span>
+                      ) : (
+                        <button type="button" className="col-span-2 justify-self-start text-muted-foreground hover:text-foreground hover:underline" onClick={() => set(i, { period: false, periodFrom: "", periodTo: "" })}>
+                          Remove dates
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <button type="button" className="mt-1 text-xs text-muted-foreground hover:text-foreground hover:underline" onClick={() => set(i, { period: true, periodFrom: today, periodTo: "" })}>
-                      + Service period
+                      + Start and end date
                     </button>
                   )}
                 </td>
