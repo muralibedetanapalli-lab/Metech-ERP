@@ -7,7 +7,7 @@ import { db } from "@/server/db";
 import { requirePermission } from "@/server/auth/session";
 import { req, run, str } from "@/server/action";
 import { AppError } from "@/server/errors";
-import { createInvoice, recordExpense, recordPayment, updateExpense, voidInvoice, voidPayment } from "@/server/accounting/documents";
+import { createInvoice, deleteExpense, recordExpense, recordPayment, updateExpense, voidInvoice, voidPayment } from "@/server/accounting/documents";
 import { post, voidEntry } from "@/server/accounting/ledger";
 import { parseRupees } from "@/lib/money";
 import { dayDate } from "@/lib/dates";
@@ -99,6 +99,15 @@ export async function editExpense(_p: ActionState, fd: FormData): Promise<Action
     await updateExpense(id, expenseForm(fd), user.id);
     return "Expense updated: the old journal entry was voided and a corrected one posted";
   }, [...ACC_PATHS, `/accounting/expenses/${id}`, "/erp/renewals", "/erp/projects"]);
+}
+
+export async function deleteExpenseAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const r = await run(async () => {
+    await requirePermission("acc.expenses.edit");
+    await deleteExpense(req(fd, "id"), { reason: req(fd, "reason", "Reason"), undoRenewal: fd.get("undoRenewal") === "on" });
+  }, [...ACC_PATHS, "/erp/renewals", "/erp/projects"]);
+  if (r.ok) redirect("/accounting/expenses");
+  return r;
 }
 
 const zJournal = z.object({

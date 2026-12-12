@@ -377,3 +377,30 @@ export async function updateExpense(id: string, raw: ExpenseInput, userId?: stri
     return expense;
   });
 }
+
+/**
+ * Delete an expense: its journal entry is voided (kept for the audit trail) and the expense row removed.
+ * When it paid a renewal term, either undo that term too (`undoRenewal`: only the latest term; the renewal date
+ * goes back to where the term started) or keep the term and just drop the link to the expense.
+ */
+export async function deleteExpense(id: string, opts: { reason: string; undoRenewal?: boolean }, txIn?: Tx) {
+  return withTx(txIn, async (tx) => {
+    const e = await tx.expense.findUniqueOrThrow({ where: { id } });
+    if (await tx.syncEvent.findFirst({ where: { result: `expense:${id}` }, select: { eventId: true } })) {
+      throw new AppError(409, "SYNCED", "This expense came from a project app's feed; remove it in that app");
+    }
+    const terms = await tx.renewalEvent.findMany({ where: { expenseId: id }, include: { renewal: { include: { history: { orderBy: { periodTo: "desc" }, take: 1 } } } } });
+    for (const t of terms) {
+      if (opts.undoRenewal) {
+        if (t.renewal.history[0]?.id !== t.id) throw new AppError(409, "LATER_TERM", `"${t.renewal.name}" has a later renewal; undo that one first`);
+        await tx.renewalEvent.delete({ where: { id: t.id } });
+        await tx.renewal.update({ where: { id: t.renewalId }, data: { renewalDate: t.periodFrom } });
+      } else {
+        await tx.renewalEvent.update({ where: { id: t.id }, data: { expenseId: null } });
+      }
+    }
+    if (e.journalEntryId) await voidEntry(tx, e.journalEntryId, `Expense deleted: ${opts.reason}`);
+    await tx.expense.delete({ where: { id } });
+    return e;
+  });
+}

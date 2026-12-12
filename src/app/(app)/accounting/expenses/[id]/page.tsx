@@ -7,7 +7,8 @@ import { Money, PageHeader, Panel, Pill, T, fmtDate, isoDate, td } from "@/compo
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Button } from "@/components/ui/button";
 import { ExpenseFields } from "../expense-fields";
-import { editExpense } from "../../actions";
+import { deleteExpenseAction, editExpense } from "../../actions";
+import { Input } from "@/components/ui/input";
 
 export const metadata = { title: "Edit expense" };
 
@@ -27,7 +28,7 @@ export default async function EditExpensePage({ params }: { params: Promise<{ id
       orderBy: { createdAt: "desc" },
       select: { id: true, number: true, voided: true, voidReason: true, createdAt: true },
     }),
-    db.renewalEvent.findFirst({ where: { expenseId: id }, select: { renewal: { select: { id: true, name: true } } } }),
+    db.renewalEvent.findFirst({ where: { expenseId: id }, select: { periodFrom: true, periodTo: true, renewal: { select: { id: true, name: true } } } }),
   ]);
   return (
     <>
@@ -73,6 +74,29 @@ export default async function EditExpensePage({ params }: { params: Promise<{ id
             </>
           )}
         </Panel>
+        {!synced && (
+          <Panel title="Delete expense">
+            <ActionForm
+              action={deleteExpenseAction}
+              confirm={`Delete this expense (${e.description})? Its journal entry is voided and kept for the audit trail.`}
+              className="grid max-w-xl gap-3"
+            >
+              <input type="hidden" name="id" value={e.id} />
+              {renewal && (
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" name="undoRenewal" defaultChecked className="mt-0.5 size-4" />
+                  <span>
+                    Also undo this renewal of <span className="font-medium">{renewal.renewal.name}</span> ({fmtDate(renewal.periodFrom)} to {fmtDate(renewal.periodTo)}): its renewal date goes back to {fmtDate(renewal.periodFrom)}. Untick to keep the renewal and only remove the expense.
+                  </span>
+                </label>
+              )}
+              <div className="flex gap-2">
+                <Input name="reason" placeholder="Reason for deleting" required />
+                <SubmitButton variant="destructive">Delete expense</SubmitButton>
+              </div>
+            </ActionForm>
+          </Panel>
+        )}
         {history.length > 0 && (
           <Panel title="Journal entries">
             <T head={["Entry", "Posted", "Status"]}>
