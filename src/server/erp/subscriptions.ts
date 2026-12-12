@@ -89,3 +89,29 @@ export async function undoSubscriptionsForInvoice(tx: Tx, invoiceId: string, num
     }
   }
 }
+
+/**
+ * Service period to print for each line of an invoice. Lines without their own dates (e.g. invoices from before
+ * lines could carry them) show the subscription term the invoice billed for that item: its first day to the day
+ * before it is due again.
+ */
+export async function linePeriods<L extends { id: string; itemId: string | null; periodFrom: Date | null; periodTo: Date | null }>(
+  tx: Pick<Tx, "renewalEvent">,
+  invoiceId: string,
+  lines: L[],
+): Promise<Map<string, { from: Date; to: Date }>> {
+  const out = new Map<string, { from: Date; to: Date }>();
+  const missing = lines.filter((l) => !(l.periodFrom && l.periodTo) && l.itemId);
+  const terms = missing.length
+    ? await tx.renewalEvent.findMany({ where: { invoiceId, renewal: { itemId: { in: missing.map((l) => l.itemId!) } } }, select: { periodFrom: true, periodTo: true, renewal: { select: { itemId: true } } } })
+    : [];
+  for (const l of lines) {
+    if (l.periodFrom && l.periodTo) {
+      out.set(l.id, { from: l.periodFrom, to: l.periodTo });
+      continue;
+    }
+    const t = terms.find((x) => x.renewal.itemId === l.itemId && x.periodFrom && x.periodTo);
+    if (t) out.set(l.id, { from: t.periodFrom!, to: new Date(t.periodTo!.getTime() - 86_400_000) });
+  }
+  return out;
+}

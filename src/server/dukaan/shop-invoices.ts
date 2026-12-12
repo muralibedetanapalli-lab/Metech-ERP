@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { db } from "@/server/db";
 import { env } from "@/server/env";
 import { docLabel, type DocType } from "@/lib/doc-types";
+import { linePeriods } from "@/server/erp/subscriptions";
 
 /**
  * Sales documents Veloft issued to a Dukaan shop, for its owner to see in Dukaan Express.
@@ -58,12 +59,13 @@ export async function shopInvoices(shopId: string, ownerId: string | null): Prom
   const invoices = await db.invoice.findMany({
     where: { kind: "SALES", partyId: { in: ids } },
     include: {
-      lines: { orderBy: { sortOrder: "asc" }, select: { description: true, periodFrom: true, periodTo: true, amount: true } },
+      lines: { orderBy: { sortOrder: "asc" }, select: { id: true, itemId: true, description: true, periodFrom: true, periodTo: true, amount: true } },
       allocations: { include: { payment: { select: { date: true, voided: true } } } },
     },
     orderBy: [{ date: "desc" }, { number: "desc" }],
     take: 200,
   });
+  const periods = new Map(await Promise.all(invoices.map(async (i) => [i.id, await linePeriods(db, i.id, i.lines)] as const)));
   return invoices.map((i) => {
     const docType = i.docType as DocType;
     const status: ShopInvoiceStatus = i.status === "VOID" ? "CANCELLED" : i.amountPaid >= i.total && i.total > 0 ? "PAID" : i.amountPaid > 0 ? "PARTIAL" : "UNPAID";
@@ -80,7 +82,10 @@ export async function shopInvoices(shopId: string, ownerId: string | null): Prom
       balance: Math.max(0, i.total - i.amountPaid),
       status,
       paidOn: paid.length && status !== "UNPAID" ? day(new Date(Math.max(...paid))) : null,
-      lines: i.lines.map((l) => ({ description: l.description, periodFrom: day(l.periodFrom), periodTo: day(l.periodTo), amount: l.amount })),
+      lines: i.lines.map((l) => {
+        const p = periods.get(i.id)?.get(l.id);
+        return { description: l.description, periodFrom: day(p?.from), periodTo: day(p?.to), amount: l.amount };
+      }),
     };
   });
 }

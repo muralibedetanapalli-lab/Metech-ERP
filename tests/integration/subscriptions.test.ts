@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
 import { createInvoice, voidInvoice } from "@/server/accounting/documents";
 import { renew, setRenewalDates } from "@/server/erp/renewals";
+import { linePeriods } from "@/server/erp/subscriptions";
 import { resetDb } from "./helpers";
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -85,5 +86,16 @@ describe("subscriptions from sales invoices", () => {
     expect([day(after.startDate), day(after.renewalDate)]).toEqual(["2026-12-01", "2027-12-01"]);
     const [term] = await db.renewalEvent.findMany({ where: { renewalId: sub.id } });
     expect(day(term.periodTo!)).toBe("2027-12-01");
+  });
+
+  it("prints the subscription term on lines that have no dates of their own", async () => {
+    const { oneOff, yearly, sell } = await setup();
+    const inv = await sell("2026-12-10", yearly.id);
+    const setupInv = await sell("2026-12-10", oneOff.id, 5_000_00);
+    const lines = await db.invoiceLine.findMany({ where: { invoiceId: { in: [inv.id, setupInv.id] } } });
+    const p = await linePeriods(db, inv.id, lines.filter((l) => l.invoiceId === inv.id));
+    const [line] = lines.filter((l) => l.invoiceId === inv.id);
+    expect([day(p.get(line.id)!.from), day(p.get(line.id)!.to)]).toEqual(["2026-12-10", "2027-12-09"]);
+    expect((await linePeriods(db, setupInv.id, lines.filter((l) => l.invoiceId === setupInv.id))).size).toBe(0);
   });
 });

@@ -4,6 +4,7 @@ import { db } from "@/server/db";
 import { pdfSafe } from "@/server/export";
 import { GST_STATES } from "@/lib/gst";
 import { periodText } from "@/lib/items";
+import { linePeriods } from "@/server/erp/subscriptions";
 
 const amt = (p: number) => (p / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -13,6 +14,7 @@ export async function invoicePdf(invoiceId: string) {
     where: { id: invoiceId },
     include: { party: true, lines: { orderBy: { sortOrder: "asc" } }, originalInvoice: { select: { number: true, date: true } } },
   });
+  const periods = await linePeriods(db, inv.id, inv.lines);
   const co = await db.companySettings.upsert({ where: { id: "company" }, create: {}, update: {} });
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
@@ -82,7 +84,7 @@ export async function invoicePdf(invoiceId: string) {
   for (const c of cols.filter((c) => c.r)) page.drawText(pdfSafe(c.label), { x: c.x + c.w - bold.widthOfTextAtSize(pdfSafe(c.label), 8), y, size: 8, font: bold, color: rgb(1, 1, 1) });
   y -= 18;
   inv.lines.forEach((l, i) => {
-    const period = periodText(l.periodFrom, l.periodTo);
+    const period = periodText(periods.get(l.id)?.from, periods.get(l.id)?.to);
     let d = pdfSafe(l.description);
     while (font.widthOfTextAtSize(d, 8) > (noTax ? 245 : 165)) d = d.slice(0, -1);
     if (noTax) {

@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { voidInvoiceAction } from "../../actions";
 import { AutoDownload } from "./auto-download";
 import { periodText } from "@/lib/items";
+import { linePeriods } from "@/server/erp/subscriptions";
 
 export default async function InvoicePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ download?: string }> }) {
   const { id } = await params;
@@ -31,6 +32,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   });
   if (!inv) notFound();
   // Subscription terms this invoice started or extended (services sold with a tenure).
+  const periods = await linePeriods(db, inv.id, inv.lines);
   const terms = inv.kind === "SALES" ? await db.renewalEvent.findMany({ where: { invoiceId: inv.id }, include: { renewal: { select: { id: true, name: true, renewalDate: true } } } }) : [];
   if (!canView(user, inv.kind === "SALES" ? "acc.sales" : "acc.purchase")) redirect(`/?denied=${inv.kind === "SALES" ? "acc.sales" : "acc.purchase"}`);
   const sales = inv.kind === "SALES";
@@ -109,7 +111,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           <tr key={l.id}>
             <td className={td}>
               {l.description}
-              {periodText(l.periodFrom, l.periodTo) && <div className="text-xs text-muted-foreground">Period: {periodText(l.periodFrom, l.periodTo)}</div>}
+              {periodText(periods.get(l.id)?.from, periods.get(l.id)?.to) && <div className="text-xs text-muted-foreground">Period: {periodText(periods.get(l.id)?.from, periods.get(l.id)?.to)}</div>}
             </td>
             <td className={td}>{l.hsnSac ?? "—"}</td>
             <td className={td}>
