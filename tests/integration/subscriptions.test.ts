@@ -58,4 +58,20 @@ describe("subscriptions from sales invoices", () => {
     const r = await db.renewal.findFirstOrThrow();
     expect(day(r.renewalDate)).toBe("2027-12-10");
   });
+
+  it("uses the service period on the invoice line as the subscription term, and rejects half or backwards periods", async () => {
+    const { customer, yearly } = await setup();
+    const line = (periodFrom: string | null, periodTo: string | null) => ({ itemId: yearly.id, description: "CRM licence", quantity: 1, rate: 12_000_00, discount: 0, taxRateBps: 1800, periodFrom: periodFrom && d(periodFrom), periodTo: periodTo && d(periodTo) });
+    const inv = (l: ReturnType<typeof line>) => createInvoice({ kind: "SALES", partyId: customer.id, date: d("2026-12-12"), placeOfSupply: "36", lines: [l] });
+    await expect(inv(line("2027-01-01", null))).rejects.toThrow(/both the from and to/);
+    await expect(inv(line("2027-01-01", "2026-12-31"))).rejects.toThrow(/ends before/);
+
+    const first = await inv(line("2027-01-01", "2027-12-31"));
+    const saved = await db.invoiceLine.findFirstOrThrow({ where: { invoiceId: first.id } });
+    expect([day(saved.periodFrom!), day(saved.periodTo!)]).toEqual(["2027-01-01", "2027-12-31"]);
+    const sub = await db.renewal.findFirstOrThrow();
+    expect([day(sub.startDate), day(sub.renewalDate)]).toEqual(["2027-01-01", "2028-01-01"]);
+    const [term] = await db.renewalEvent.findMany();
+    expect([day(term.periodFrom!), day(term.periodTo!)]).toEqual(["2027-01-01", "2028-01-01"]);
+  });
 });

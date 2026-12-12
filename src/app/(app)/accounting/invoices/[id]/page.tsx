@@ -12,6 +12,7 @@ import { ActionForm, SubmitButton } from "@/components/forms";
 import { Input } from "@/components/ui/input";
 import { voidInvoiceAction } from "../../actions";
 import { AutoDownload } from "./auto-download";
+import { periodText } from "@/lib/items";
 
 export default async function InvoicePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ download?: string }> }) {
   const { id } = await params;
@@ -106,7 +107,10 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
       <T head={["Description", "HSN/SAC", "Account", <span key="q" className="block text-right">Qty</span>, <span key="r" className="block text-right">Rate</span>, <span key="t" className="block text-right">Taxable</span>, "GST", <span key="g" className="block text-right">Tax</span>, <span key="a" className="block text-right">Amount</span>]}>
         {inv.lines.map((l) => (
           <tr key={l.id}>
-            <td className={td}>{l.description}</td>
+            <td className={td}>
+              {l.description}
+              {periodText(l.periodFrom, l.periodTo) && <div className="text-xs text-muted-foreground">Period: {periodText(l.periodFrom, l.periodTo)}</div>}
+            </td>
             <td className={td}>{l.hsnSac ?? "—"}</td>
             <td className={td}>
               {l.account.code} · {l.account.name}
@@ -136,7 +140,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
               <Link href={`/erp/renewals/${t.renewal.id}`} className="font-medium text-primary hover:underline">
                 {t.renewal.name}
               </Link>{" "}
-              · this invoice covers {fmtDate(t.periodFrom)} to {fmtDate(t.periodTo)}; renewal due {fmtDate(t.renewal.renewalDate)}
+              · this invoice covers {fmtDate(t.periodFrom)} to {t.periodTo ? fmtDate(new Date(t.periodTo.getTime() - 86_400_000)) : "—"}; renewal due {fmtDate(t.renewal.renewalDate)}
             </div>
           ))}
         </div>

@@ -3,6 +3,7 @@ import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { db } from "@/server/db";
 import { pdfSafe } from "@/server/export";
 import { GST_STATES } from "@/lib/gst";
+import { periodText } from "@/lib/items";
 
 const amt = (p: number) => (p / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -81,6 +82,7 @@ export async function invoicePdf(invoiceId: string) {
   for (const c of cols.filter((c) => c.r)) page.drawText(pdfSafe(c.label), { x: c.x + c.w - bold.widthOfTextAtSize(pdfSafe(c.label), 8), y, size: 8, font: bold, color: rgb(1, 1, 1) });
   y -= 18;
   inv.lines.forEach((l, i) => {
+    const period = periodText(l.periodFrom, l.periodTo);
     let d = pdfSafe(l.description);
     while (font.widthOfTextAtSize(d, 8) > (noTax ? 245 : 165)) d = d.slice(0, -1);
     if (noTax) {
@@ -91,6 +93,10 @@ export async function invoicePdf(invoiceId: string) {
       right(amt(l.rate), cols[4].x + cols[4].w, y, 8);
       right(amt(l.amount), 555, y, 8);
       y -= 14;
+      if (period) {
+        text(`Period: ${period}`, cols[1].x + 2, y + 3, 7, font, rgb(0.4, 0.4, 0.4));
+        y -= 10;
+      }
       page.drawLine({ start: { x: M, y: y + 9 }, end: { x: 555, y: y + 9 }, thickness: 0.3, color: rgb(0.85, 0.85, 0.85) });
       return;
     }
@@ -104,6 +110,10 @@ export async function invoicePdf(invoiceId: string) {
     right(amt(l.igst + l.cgst + l.sgst), cols[7].x + cols[7].w, y, 8);
     right(amt(l.amount), 555, y, 8);
     y -= 14;
+    if (period) {
+      text(`Period: ${period}`, cols[1].x + 2, y + 3, 7, font, rgb(0.4, 0.4, 0.4));
+      y -= 10;
+    }
     page.drawLine({ start: { x: M, y: y + 9 }, end: { x: 555, y: y + 9 }, thickness: 0.3, color: rgb(0.85, 0.85, 0.85) });
   });
   y -= 8;

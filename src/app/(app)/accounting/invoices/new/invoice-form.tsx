@@ -1,6 +1,6 @@
 "use client";
 
-import { itemLineText } from "@/lib/items";
+import { itemLineText, periodEndIso } from "@/lib/items";
 import { centreOptions } from "@/lib/cost-centres";
 import { useState } from "react";
 import { FileDown, Plus, Trash2 } from "lucide-react";
@@ -22,6 +22,10 @@ interface Line {
   discount: string;
   taxRateBps: number;
   accountId: string;
+  /** Service period (YYYY-MM-DD, both days included); shown when `period` is on. */
+  period: boolean;
+  periodFrom: string;
+  periodTo: string;
 }
 
 /** An invoice a credit / debit note can refer to, with its lines for copying. */
@@ -34,10 +38,10 @@ export interface SourceInvoice {
   total: number;
   /** A Bill of Supply: notes against it carry no GST either. */
   nonGst?: boolean;
-  lines: { itemId: string | null; description: string; hsnSac: string | null; quantity: number; rate: number; discount: number; taxRateBps: number; accountId: string }[];
+  lines: { itemId: string | null; description: string; hsnSac: string | null; quantity: number; rate: number; discount: number; taxRateBps: number; accountId: string; periodFrom: string; periodTo: string }[];
 }
 
-const blank = (): Line => ({ itemId: "", description: "", hsnSac: "", quantity: "1", rate: "", discount: "", taxRateBps: 1800, accountId: "" });
+const blank = (): Line => ({ itemId: "", description: "", hsnSac: "", quantity: "1", rate: "", discount: "", taxRateBps: 1800, accountId: "", period: false, periodFrom: "", periodTo: "" });
 const fromSource = (s: SourceInvoice): Line[] =>
   s.lines.map((l) => ({
     itemId: l.itemId ?? "",
@@ -48,7 +52,12 @@ const fromSource = (s: SourceInvoice): Line[] =>
     discount: l.discount ? String(l.discount / 100) : "",
     taxRateBps: l.taxRateBps,
     accountId: l.accountId,
+    period: !!l.periodFrom,
+    periodFrom: l.periodFrom,
+    periodTo: l.periodTo,
   }));
+type FormItem = { id: string; name: string; kind?: string; hsnSac: string | null; salePrice: number; purchasePrice: number; taxRateBps: number; tenureValue?: number | null; tenureUnit?: string | null };
+
 const safeRupees = (s: string) => {
   try {
     return parseRupees(s);
@@ -71,6 +80,7 @@ export function InvoiceForm({
   defaultSourceId,
   defaultItemId,
   defaultNonGst = false,
+  defaultPeriodFrom,
 }: {
   kind: "SALES" | "PURCHASE";
   docType?: DocType;
@@ -80,9 +90,11 @@ export function InvoiceForm({
   defaultItemId?: string;
   /** Start as a non-GST bill (e.g. the company has no GSTIN). */
   defaultNonGst?: boolean;
+  /** First day of the service period for the default item's line (e.g. the day a subscription is due again). */
+  defaultPeriodFrom?: string;
   parties: { id: string; name: string; stateCode: string | null; gstin: string | null }[];
   accounts: { id: string; code: string; name: string }[];
-  items: { id: string; sku: string; name: string; hsnSac: string | null; salePrice: number; purchasePrice: number; taxRateBps: number; tenureValue?: number | null; tenureUnit?: string | null }[];
+  items: { id: string; sku: string; name: string; kind?: string; hsnSac: string | null; salePrice: number; purchasePrice: number; taxRateBps: number; tenureValue?: number | null; tenureUnit?: string | null }[];
   costCentres: { id: string; code: string; name: string; kind: string }[];
   companyState: string;
   today: string;
@@ -94,10 +106,22 @@ export function InvoiceForm({
   const [sourceId, setSourceId] = useState(initialSource?.id ?? "");
   const [pos, setPos] = useState(initialSource?.placeOfSupply ?? party?.stateCode ?? companyState);
   const sales = kind === "SALES";
+  // Line fields for an item. A service with a tenure gets a period starting on `from` for one tenure.
+  const itemFields = (it: FormItem, from: string): Partial<Line> => {
+    const to = periodEndIso(from, it.tenureValue, it.tenureUnit);
+    return {
+      itemId: it.id,
+      description: itemLineText(it),
+      hsnSac: it.hsnSac ?? "",
+      rate: String((sales ? it.salePrice : it.purchasePrice) / 100),
+      taxRateBps: it.taxRateBps,
+      ...(to ? { period: true, periodFrom: from, periodTo: to } : {}),
+    };
+  };
   const [lines, setLines] = useState<Line[]>(() => {
     if (initialSource) return fromSource(initialSource);
     const it = items.find((x) => x.id === defaultItemId);
-    return [it ? { ...blank(), itemId: it.id, description: itemLineText(it), hsnSac: it.hsnSac ?? "", rate: String((sales ? it.salePrice : it.purchasePrice) / 100), taxRateBps: it.taxRateBps } : blank()];
+    return [it ? { ...blank(), ...itemFields(it, defaultPeriodFrom ?? today) } : blank()];
   });
   const note = docType !== "INVOICE";
   const [billOfSupply, setBillOfSupply] = useState(sales && !note && defaultNonGst);
@@ -122,7 +146,13 @@ export function InvoiceForm({
   const set = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const pickItem = (i: number, itemId: string) => {
     const it = items.find((x) => x.id === itemId);
-    set(i, it ? { itemId, description: itemLineText(it), hsnSac: it.hsnSac ?? "", rate: String((sales ? it.salePrice : it.purchasePrice) / 100), taxRateBps: it.taxRateBps } : { itemId: "" });
+    set(i, it ? itemFields(it, lines[i]?.periodFrom || today) : { itemId: "" });
+  };
+  // Changing the start of a subscription's period moves its end by the item's tenure.
+  const setPeriodFrom = (i: number, from: string) => {
+    const it = items.find((x) => x.id === lines[i]?.itemId);
+    const to = it ? periodEndIso(from, it.tenureValue, it.tenureUnit) : "";
+    set(i, to ? { periodFrom: from, periodTo: to } : { periodFrom: from });
   };
 
   const payload = JSON.stringify({
@@ -134,7 +164,18 @@ export function InvoiceForm({
     nonGst,
     lines: lines
       .filter((l) => l.description.trim())
-      .map((l) => ({ itemId: l.itemId || null, description: l.description, hsnSac: l.hsnSac || null, quantity: Number(l.quantity) || 0, rate: safeRupees(l.rate), discount: safeRupees(l.discount), taxRateBps: l.taxRateBps, accountId: l.accountId || null })),
+      .map((l) => ({
+        itemId: l.itemId || null,
+        description: l.description,
+        hsnSac: l.hsnSac || null,
+        quantity: Number(l.quantity) || 0,
+        rate: safeRupees(l.rate),
+        discount: safeRupees(l.discount),
+        taxRateBps: l.taxRateBps,
+        accountId: l.accountId || null,
+        periodFrom: l.period && l.periodFrom ? l.periodFrom : null,
+        periodTo: l.period && l.periodTo ? l.periodTo : null,
+      })),
   });
 
   return (
@@ -225,6 +266,21 @@ export function InvoiceForm({
                 </td>
                 <td className="p-1.5">
                   <Input value={l.description} onChange={(e) => set(i, { description: e.target.value })} placeholder="Description" />
+                  {l.period ? (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                      <span>Period</span>
+                      <Input type="date" value={l.periodFrom} onChange={(e) => setPeriodFrom(i, e.target.value)} className="h-8 w-36" aria-label="Service period from" required />
+                      <span>to</span>
+                      <Input type="date" value={l.periodTo} min={l.periodFrom || undefined} onChange={(e) => set(i, { periodTo: e.target.value })} className="h-8 w-36" aria-label="Service period to" required />
+                      <button type="button" className="hover:text-foreground hover:underline" onClick={() => set(i, { period: false, periodFrom: "", periodTo: "" })}>
+                        Remove
+                      </button>
+                    </div>
+                  ) : (
+                    <button type="button" className="mt-1 text-xs text-muted-foreground hover:text-foreground hover:underline" onClick={() => set(i, { period: true, periodFrom: today, periodTo: "" })}>
+                      + Service period
+                    </button>
+                  )}
                 </td>
                 <td className="p-1.5">
                   <Input value={l.hsnSac} onChange={(e) => set(i, { hsnSac: e.target.value })} className="w-24" />

@@ -14,6 +14,7 @@ export const tenureMonths = (i: { kind: string; tenureValue: number | null; tenu
  * subscription, which is tracked as a renewal (direction BILL) so it shows up when it is due again.
  * - First sale to this customer: a new renewal running from the invoice date for one tenure.
  * - Already subscribed: the term runs on from the current end date (or from the invoice date if it had lapsed).
+ * When the invoice line gives a service period, that period is the term instead (it is due again the day after it ends).
  * Each term is kept as a renewal event pointing at the invoice, so voiding the invoice can undo it.
  */
 export async function subscriptionsFromInvoice(tx: Tx, invoiceId: string) {
@@ -28,20 +29,23 @@ export async function subscriptionsFromInvoice(tx: Tx, invoiceId: string) {
     if (!months) continue;
     seen.add(item.id);
     const amount = inv.lines.filter((x) => x.itemId === item.id).reduce((s, x) => s + x.taxable, 0);
+    // A service period on the line sets the term: from its first day to the day after its last (the next due date).
+    const given = l.periodFrom && l.periodTo ? { from: l.periodFrom, to: new Date(l.periodTo.getTime() + 86_400_000) } : null;
     const existing = await tx.renewal.findFirst({
       where: { direction: "BILL", customerId: inv.partyId, itemId: item.id, status: "ACTIVE" },
       orderBy: { renewalDate: "desc" },
     });
     if (existing) {
-      const periodFrom = existing.renewalDate.getTime() >= inv.date.getTime() ? existing.renewalDate : inv.date;
-      const periodTo = addMonths(periodFrom, months);
+      const periodFrom = given?.from ?? (existing.renewalDate.getTime() >= inv.date.getTime() ? existing.renewalDate : inv.date);
+      const periodTo = given?.to ?? addMonths(periodFrom, months);
       await tx.renewalEvent.create({
         data: { renewalId: existing.id, paidOn: inv.date, periodFrom, periodTo, amount, gstAmount: 0, invoiceId: inv.id, prevRenewalDate: existing.renewalDate, note: `Billed on ${inv.number}` },
       });
       await tx.renewal.update({ where: { id: existing.id }, data: { renewalDate: periodTo, amount, gstRateBps: l.taxRateBps, cycleMonths: months } });
       done.push(existing.id);
     } else {
-      const periodTo = addMonths(inv.date, months);
+      const periodFrom = given?.from ?? inv.date;
+      const periodTo = given?.to ?? addMonths(periodFrom, months);
       const r = await tx.renewal.create({
         data: {
           direction: "BILL",
@@ -51,7 +55,7 @@ export async function subscriptionsFromInvoice(tx: Tx, invoiceId: string) {
           itemId: item.id,
           sourceInvoiceId: inv.id,
           costCentreId: inv.costCentreId ?? null,
-          startDate: inv.date,
+          startDate: periodFrom,
           renewalDate: periodTo,
           cycleMonths: months,
           amount,
@@ -59,7 +63,7 @@ export async function subscriptionsFromInvoice(tx: Tx, invoiceId: string) {
           reference: inv.number,
         },
       });
-      await tx.renewalEvent.create({ data: { renewalId: r.id, paidOn: inv.date, periodFrom: inv.date, periodTo, amount, gstAmount: 0, invoiceId: inv.id, note: `Billed on ${inv.number}` } });
+      await tx.renewalEvent.create({ data: { renewalId: r.id, paidOn: inv.date, periodFrom, periodTo, amount, gstAmount: 0, invoiceId: inv.id, note: `Billed on ${inv.number}` } });
       done.push(r.id);
     }
   }

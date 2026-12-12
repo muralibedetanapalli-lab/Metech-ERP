@@ -431,6 +431,9 @@ model InvoiceLine {
   accountId   String // income (sales) or expense/asset (purchase) account
   account     Account @relation(fields: [accountId], references: [id])
   sortOrder   Int     @default(0)
+  /// Service period this line covers (both days included), printed on the invoice. Null for goods / one-off lines.
+  periodFrom  DateTime?
+  periodTo    DateTime?
 }
 
 enum PaymentKind {

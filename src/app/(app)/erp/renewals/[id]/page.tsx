@@ -50,7 +50,7 @@ export default async function RenewalPage({ params }: { params: Promise<{ id: st
   const canBill = can(user, "acc.sales.edit");
   const invoiceIds = billed ? r.history.map((h) => h.invoiceId).filter((x): x is string => !!x) : [];
   const invoices = invoiceIds.length ? await db.invoice.findMany({ where: { id: { in: invoiceIds } }, select: { id: true, number: true, status: true } }) : [];
-  const nextInvoiceUrl = billed && r.customer ? `/accounting/invoices/new?kind=SALES&partyId=${r.customer.id}${r.item ? `&itemId=${r.item.id}` : ""}` : null;
+  const nextInvoiceUrl = billed && r.customer ? `/accounting/invoices/new?kind=SALES&partyId=${r.customer.id}${r.item ? `&itemId=${r.item.id}&periodFrom=${r.renewalDate.toISOString().slice(0, 10)}` : ""}` : null;
   return (
     <>
       <PageHeader

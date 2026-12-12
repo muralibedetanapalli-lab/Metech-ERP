@@ -39,6 +39,9 @@ export const zInvoiceInput = z.object({
         discount: z.number().int().min(0).default(0),
         taxRateBps: z.number().int().min(0).max(2800),
         accountId: z.string().optional().nullable(),
+        /** Service period covered by the line (both days included). */
+        periodFrom: z.coerce.date().optional().nullable(),
+        periodTo: z.coerce.date().optional().nullable(),
       }),
     )
     .min(1, "Add at least one line"),
@@ -58,6 +61,10 @@ export async function createInvoice(raw: InvoiceInput, userId?: string, opts: { 
     if (input.kind === "PURCHASE" && input.nonGst) throw new AppError(400, "NON_GST_PURCHASE", "Non-GST applies to sales bills; for a supplier who charged no GST, use 0% on the lines");
     if (input.docType !== "INVOICE" && input.originalInvoiceId) input.nonGst = !!againstNonGst;
     if (input.nonGst) input.lines = input.lines.map((l) => ({ ...l, taxRateBps: 0 }));
+    for (const l of input.lines) {
+      if (!l.periodFrom !== !l.periodTo) throw new AppError(400, "PERIOD", `Give both the from and to dates of the service period for "${l.description}"`);
+      if (l.periodFrom && l.periodTo && l.periodTo < l.periodFrom) throw new AppError(400, "PERIOD", `The service period of "${l.description}" ends before it starts`);
+    }
     const company = await tx.companySettings.upsert({ where: { id: "company" }, create: {}, update: {} });
     const party = await tx.party.findUniqueOrThrow({ where: { id: input.partyId } });
     const sales = input.kind === "SALES";
@@ -114,6 +121,8 @@ export async function createInvoice(raw: InvoiceInput, userId?: string, opts: { 
             taxRateBps: l.taxRateBps,
             accountId: l.accountId || defaultAccount,
             sortOrder: i,
+            periodFrom: l.periodFrom ?? null,
+            periodTo: l.periodTo ?? null,
             ...totals.lines[i],
           })),
         },

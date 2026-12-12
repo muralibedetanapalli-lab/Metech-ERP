@@ -14,7 +14,7 @@ const HELP: Record<DocType, string> = {
   DEBIT_NOTE: "Adds to an invoice: under-charging or extra charges after billing. It posts like an invoice and can be paid like one.",
 };
 
-export default async function NewInvoicePage({ searchParams }: { searchParams: Promise<{ kind?: string; partyId?: string; doc?: string; from?: string; itemId?: string }> }) {
+export default async function NewInvoicePage({ searchParams }: { searchParams: Promise<{ kind?: string; partyId?: string; doc?: string; from?: string; itemId?: string; periodFrom?: string }> }) {
   const sp = await searchParams;
   const kind = sp.kind === "PURCHASE" ? "PURCHASE" : "SALES";
   await requirePage(kind === "SALES" ? "acc.sales.edit" : "acc.purchase.edit");
@@ -44,7 +44,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
     placeOfSupply: s.placeOfSupply,
     total: s.total,
     nonGst: s.nonGst,
-    lines: s.lines.map((l) => ({ itemId: l.itemId, description: l.description, hsnSac: l.hsnSac, quantity: l.quantity, rate: l.rate, discount: l.discount, taxRateBps: l.taxRateBps, accountId: l.accountId })),
+    lines: s.lines.map((l) => ({ itemId: l.itemId, description: l.description, hsnSac: l.hsnSac, quantity: l.quantity, rate: l.rate, discount: l.discount, taxRateBps: l.taxRateBps, accountId: l.accountId, periodFrom: l.periodFrom?.toISOString().slice(0, 10) ?? "", periodTo: l.periodTo?.toISOString().slice(0, 10) ?? "" })),
   }));
   const from = sourceInvoices.find((s) => s.id === sp.from);
   const title = note ? `New ${docLabel(kind, docType).toLowerCase()}` : kind === "SALES" ? "New sales invoice" : "New purchase bill";
@@ -65,6 +65,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
         defaultSourceId={from?.id}
         defaultNonGst={!company.gstin}
         defaultItemId={!note && items.some((i) => i.id === sp.itemId) ? sp.itemId : undefined}
+        defaultPeriodFrom={sp.periodFrom && /^\d{4}-\d{2}-\d{2}$/.test(sp.periodFrom) ? sp.periodFrom : undefined}
       />
     </>
   );
