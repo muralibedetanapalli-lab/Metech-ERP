@@ -89,6 +89,33 @@ export type DukaanEvent =
       type: "rider_wallet.adjustment";
       occurredAt: string;
       data: { entryId: string; riderId: string; amount: number; note: string | null };
+    }
+  | {
+      /** An organization signed up on Dukaan Partner's Free plan: a ₹0 subscription in the CRM. */
+      id: string;
+      type: "plan.free_started";
+      occurredAt: string;
+      data: { shopId: string; shopName: string; plan: "FREE"; startedOn: string };
+    }
+  | {
+      /** A shop paid for a year of Standard / Pro (through Cashfree): GST invoice + receipt, which opens the subscription. */
+      id: string;
+      type: "plan.purchased";
+      occurredAt: string;
+      data: {
+        purchaseId: string;
+        shopId: string;
+        shopName: string;
+        plan: "STANDARD" | "PRO";
+        baseAmount: number; // before GST
+        gstAmount: number;
+        gstRateBps: number;
+        total: number; // charged
+        periodFrom: string;
+        periodTo: string | null; // the plan's end (exclusive)
+        gatewayOrderId: string;
+        gatewayPaymentId: string | null;
+      };
     };
 
 export interface FeedPage<T> {

@@ -7,6 +7,7 @@ import { systemAccountId } from "@/server/accounting/coa";
 import type { DukaanEvent, DukaanParty, DukaanPartyType, FeedPage } from "./contract";
 import { mapEvent, sourceRefFor } from "./mapping";
 import { dukaanProject } from "@/server/projects/dukaan-project";
+import { applyPlanEvent, isPlanEvent } from "./plans";
 
 const SOURCE = "DUKAAN";
 const PAGE_SIZE = 200;
@@ -99,6 +100,13 @@ async function partyId(tx: Tx, type: DukaanPartyType, id: string) {
 export async function postDukaanEvent(e: DukaanEvent, projectId?: string): Promise<"posted" | "skipped" | "duplicate"> {
   return db.$transaction(async (tx) => {
     const project = projectId ?? (await dukaanProject(tx)).id;
+    // Plan events become CRM subscriptions / invoices, applied once per event id.
+    if (isPlanEvent(e)) {
+      if (await tx.syncEvent.findUnique({ where: { projectId_eventId: { projectId: project, eventId: e.id } } })) return "duplicate";
+      const result = await applyPlanEvent(tx, e, project);
+      await tx.syncEvent.create({ data: { projectId: project, eventId: e.id, type: e.type, result } });
+      return "posted";
+    }
     const ref = sourceRefFor(e);
     if (await tx.journalEntry.findUnique({ where: { sourceRef: ref }, select: { id: true } })) return "duplicate";
     const company = await tx.companySettings.upsert({ where: { id: "company" }, create: {}, update: {} });
@@ -143,7 +151,7 @@ export interface SyncResult {
  * Pull changed parties, then money events, from Dukaan and apply them. Safe to run repeatedly:
  * parties are upserts and every event posts at most one journal entry (keyed by its sourceRef).
  */
-export async function runDukaanSync(trigger: "MANUAL" | "CRON" | "CLI" | "TEST", fetcher: Fetcher = httpFetcher): Promise<SyncResult> {
+export async function runDukaanSync(trigger: "MANUAL" | "CRON" | "CLI" | "TEST" | "PUSH", fetcher: Fetcher = httpFetcher): Promise<SyncResult> {
   // Pooled connections make session advisory locks unreliable, so an unfinished recent run acts as the lock.
   const project = await dukaanProject();
   const running = await db.syncRun.findFirst({ where: { projectId: project.id, finishedAt: null, startedAt: { gt: new Date(Date.now() - 15 * 60_000) } } });

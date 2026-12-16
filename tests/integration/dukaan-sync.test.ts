@@ -120,3 +120,57 @@ describe("Dukaan sync (integration)", () => {
     expect((await db.syncRun.findFirstOrThrow({ where: { id: bad.runId } })).finishedAt).not.toBeNull();
   });
 });
+
+describe("Dukaan Partner plans → CRM subscriptions", () => {
+  beforeEach(resetDb);
+
+  const shop = party({ type: "SHOP", id: "shopP", name: "Plan Test Cafe", phone: "9000000009", state: "Telangana" });
+  const free: DukaanEvent = { id: "plan.free_started:shopP", type: "plan.free_started", occurredAt: "2026-12-01T05:00:00Z", data: { shopId: "shopP", shopName: "Plan Test Cafe", plan: "FREE", startedOn: "2026-12-01T05:00:00Z" } };
+  const paid: DukaanEvent = {
+    id: "plan.purchased:pp1",
+    type: "plan.purchased",
+    occurredAt: "2026-12-16T09:00:00Z",
+    data: {
+      purchaseId: "pp1",
+      shopId: "shopP",
+      shopName: "Plan Test Cafe",
+      plan: "STANDARD",
+      baseAmount: 6000_00,
+      gstAmount: 1080_00,
+      gstRateBps: 1800,
+      total: 7080_00,
+      periodFrom: "2026-12-16T09:00:00Z",
+      periodTo: "2027-12-16T09:00:00Z",
+      gatewayOrderId: "PLAN_abc",
+      gatewayPaymentId: "cf_777",
+    },
+  };
+
+  it("adds the organization with a Free subscription, then a paid Standard year: GST invoice, receipt, subscription", async () => {
+    const r1 = await runDukaanSync("TEST", fakeDukaan([shop], [free]));
+    expect(r1).toMatchObject({ ok: true, posted: 1 });
+    const org = await db.party.findFirstOrThrow({ where: { extSource: "DUKAAN", extType: "SHOP", extId: "shopP" } });
+    expect(org).toMatchObject({ kind: "ORGANIZATION", name: "Plan Test Cafe" });
+    const freeSub = await db.renewal.findFirstOrThrow({ where: { customerId: org.id, direction: "BILL" }, include: { item: true } });
+    expect(freeSub).toMatchObject({ status: "ACTIVE", amount: 0, cycleMonths: 0 });
+    expect(freeSub.item?.sku).toBe("DUKAAN-FREE");
+
+    const r2 = await runDukaanSync("TEST", fakeDukaan([shop], [free, paid]));
+    expect(r2).toMatchObject({ ok: true, posted: 1 }); // the Free event is not applied twice
+    const inv = await db.invoice.findFirstOrThrow({ where: { partyId: org.id, kind: "SALES" }, include: { lines: true } });
+    expect(inv).toMatchObject({ status: "PAID", total: 7080_00, amountPaid: 7080_00 });
+    expect(inv.lines[0]).toMatchObject({ taxable: 6000_00, taxRateBps: 1800 });
+    const subs = await db.renewal.findMany({ where: { customerId: org.id, direction: "BILL" }, include: { item: true }, orderBy: { createdAt: "asc" } });
+    expect(subs.map((s) => [s.item?.sku, s.status])).toEqual([
+      ["DUKAAN-FREE", "CANCELLED"],
+      ["DUKAAN-STANDARD", "ACTIVE"],
+    ]);
+    expect(subs[1].renewalDate.toISOString().slice(0, 10)).toBe("2027-12-16");
+    expect(subs[1].amount).toBe(6000_00);
+
+    // Running again changes nothing.
+    await runDukaanSync("TEST", fakeDukaan([shop], [free, paid]));
+    expect(await db.invoice.count({ where: { partyId: org.id } })).toBe(1);
+    expect(await db.payment.count({ where: { partyId: org.id } })).toBe(1);
+  });
+});

@@ -110,6 +110,9 @@ export function mapEvent(e: DukaanEvent, ctx: MapContext): MappedEntry | null {
         ],
       };
     }
+    // Plan events are applied in plans.ts (subscriptions and invoices), not as journal entries here.
+    default:
+      return null;
   }
 }
 
