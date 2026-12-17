@@ -61,6 +61,13 @@ model User {
   createdEntries JournalEntry[]
   auditLogs      AuditLog[]
   employee       Employee?
+
+  projectMemberships ProjectMember[] @relation("ProjectMemberUser")
+  ticketsAssigned    Ticket[]        @relation("TicketAssignee")
+  ticketsCreated     Ticket[]        @relation("TicketCreator")
+  ticketEvents       TicketEvent[]   @relation("TicketEventActor")
+  ticketEventsFrom   TicketEvent[]   @relation("TicketEventFrom")
+  ticketEventsTo     TicketEvent[]   @relation("TicketEventTo")
 }
 
 /// Single-row company profile and integration settings (id = "company").
@@ -286,6 +293,11 @@ model CostCentre {
   invoices Invoice[]
   syncRuns SyncRun[]
   renewals Renewal[]
+
+  /// Last ticket number used in this project (tickets are numbered CODE-1, CODE-2, …).
+  ticketSeq Int             @default(0)
+  members   ProjectMember[]
+  tickets   Ticket[]
 }
 
 enum EntrySource {
@@ -816,4 +828,69 @@ model RenewalEvent {
   createdAt       DateTime  @default(now())
 
   @@index([renewalId, paidOn])
+}
+
+// ───────────────────────────── Project tickets ─────────────────────────────
+
+/// Who can see and work on a project's tickets.
+model ProjectMember {
+  projectId String
+  project   CostCentre @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User       @relation("ProjectMemberUser", fields: [userId], references: [id], onDelete: Cascade)
+  addedById String?
+  createdAt DateTime   @default(now())
+
+  @@id([projectId, userId])
+  @@index([userId])
+}
+
+/// A unit of work in a project, assigned to one member at a time.
+model Ticket {
+  id          String     @id @default(cuid())
+  projectId   String
+  project     CostCentre @relation(fields: [projectId], references: [id])
+  /// Per project: shown as CODE-number.
+  number      Int
+  title       String
+  description String?
+  status      String     @default("OPEN") // OPEN | IN_PROGRESS | CLOSED
+  priority    String     @default("MEDIUM") // LOW | MEDIUM | HIGH | URGENT
+  /// Null only when the assignee's login was deleted; a manager then transfers it.
+  assigneeId  String?
+  assignee    User?      @relation("TicketAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdById String?
+  createdBy   User?      @relation("TicketCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  closedAt    DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  events TicketEvent[]
+
+  @@unique([projectId, number])
+  @@index([projectId, status])
+  @@index([assigneeId, status])
+}
+
+/// Ticket history: created, status updates and comments, transfers.
+model TicketEvent {
+  id         String   @id @default(cuid())
+  ticketId   String
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  kind       String // CREATED | UPDATE | TRANSFER
+  actorId    String?
+  actor      User?    @relation("TicketEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+  /// TRANSFER: previous and new assignee; CREATED: the first assignee in toUserId.
+  fromUserId String?
+  fromUser   User?    @relation("TicketEventFrom", fields: [fromUserId], references: [id], onDelete: SetNull)
+  toUserId   String?
+  toUser     User?    @relation("TicketEventTo", fields: [toUserId], references: [id], onDelete: SetNull)
+  /// Set when the event changed the status.
+  fromStatus String?
+  toStatus   String?
+  /// Comment or note.
+  body       String?
+  createdAt  DateTime @default(now())
+
+  @@index([ticketId, createdAt])
 }

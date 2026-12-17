@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_ROLES, areaForPath, can, levelOf, normalisePerms, summarise } from "@/lib/permissions";
+import { DEFAULT_ROLES, areaForPath, can, isSelfServicePath, levelOf, normalisePerms, summarise } from "@/lib/permissions";
 
 const role = (name: string) => DEFAULT_ROLES.find((r) => r.name === name)!;
 const as = (name: string, kind: "CUSTOM" | "OWNER" | "EMPLOYEE" | "SALES" = "CUSTOM") => ({ role: kind, perms: role(name).perms });
@@ -44,6 +44,9 @@ describe("permissions", () => {
     expect(can(as("Sales", "SALES"), "acc.journal.view")).toBe(true);
     expect(summarise(role("Head of Sales").perms)).toContain("CRM: full");
     expect(summarise([])).toBe("Only their own workspace");
+    expect(can(as("Project Manager"), "erp.tickets.all")).toBe(true);
+    expect(can(exec, "erp.tickets.all")).toBe(false);
+    expect(normalisePerms(["erp.tickets.all", "tickets.view"])).toEqual(["erp.tickets.all"]);
   });
 
   it("maps screens to areas", () => {
@@ -53,5 +56,10 @@ describe("permissions", () => {
     expect(areaForPath("/hr/payroll")).toBe("hr.payroll");
     expect(areaForPath("/me")).toBe("self");
     expect(areaForPath("/")).toBe("any");
+    expect(areaForPath("/tickets/abc")).toBe("tickets");
+    expect(isSelfServicePath("/tickets")).toBe(true);
+    expect(isSelfServicePath("/tickets/project/x")).toBe(true);
+    expect(isSelfServicePath("/ticketsx")).toBe(false);
+    expect(isSelfServicePath("/crm/leads")).toBe(false);
   });
 });

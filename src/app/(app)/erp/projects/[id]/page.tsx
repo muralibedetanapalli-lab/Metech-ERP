@@ -15,6 +15,8 @@ import { ActionButton } from "@/components/action-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { resetFeed, saveConnection, syncProjectNow, testConnection, updateProject } from "../actions";
+import { addMemberAction, removeMemberAction } from "@/app/(app)/tickets/actions";
+import { listMembers } from "@/server/projects/tickets";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -28,14 +30,19 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const p = await db.costCentre.findUnique({ where: { id } });
   if (!p) notFound();
   const r = dateRange(await searchParams, { from: fyStartIso() });
-  const [costing, accounts, invoices, runs, banks, synced] = await Promise.all([
+  const [costing, accounts, invoices, runs, banks, synced, members, users, openTickets] = await Promise.all([
     projectCosting(r.from, r.to),
     projectAccounts(id, r.from, r.to),
     db.invoice.findMany({ where: { costCentreId: id }, include: { party: { select: { id: true, name: true } } }, orderBy: [{ date: "desc" }, { number: "desc" }], take: 15 }),
     db.syncRun.findMany({ where: { projectId: id }, orderBy: { startedAt: "desc" }, take: 8 }),
     lookups.bankAccounts(),
     db.syncEvent.count({ where: { projectId: id } }),
+    listMembers(id),
+    db.user.findMany({ where: { active: true }, select: { id: true, name: true, email: true }, orderBy: { name: "asc" } }),
+    db.ticket.groupBy({ by: ["assigneeId"], where: { projectId: id, status: { not: "CLOSED" } }, _count: true }),
   ]);
+  const openBy = new Map(openTickets.map((g) => [g.assigneeId, g._count]));
+  const memberIds = new Set(members.map((m) => m.userId));
   const x = costing.rows.find((row) => row.id === id);
   const project = p.kind === "PROJECT";
   const admin = can(user, "sys.settings.edit");
@@ -54,6 +61,11 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
         }
         actions={
           <>
+            {project && (
+              <Button variant="outline" asChild>
+                <Link href={`/tickets/project/${p.id}`}>Tickets</Link>
+              </Button>
+            )}
             {p.connector && can(user, "sys.dukaan.edit") && <ActionButton action={syncProjectNow.bind(null, p.id)} label="Sync now" disabled={!configured} />}
             <Button variant="outline" asChild>
               <Link href={`/accounting/invoices/new?kind=SALES`}>New invoice</Link>
@@ -226,6 +238,54 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
               </T>
             )}
           </Panel>
+        )}
+
+        {project && (
+          <div id="members" className="scroll-mt-4">
+            <Panel
+              title="Members"
+              actions={
+                <Link href={`/tickets/project/${p.id}`} className="text-xs text-primary hover:underline">
+                  Tickets
+                </Link>
+              }
+            >
+              <p className="mb-3 text-xs text-muted-foreground">Members see this project&apos;s tickets, open tickets and can be assigned to them.</p>
+              {members.length === 0 ? (
+                <Empty>No members yet.</Empty>
+              ) : (
+                <ul className="divide-y rounded-lg border text-sm">
+                  {members.map((m) => (
+                    <li key={m.userId} className="flex items-center justify-between gap-3 px-3 py-2">
+                      <div className="min-w-0">
+                        <div className="truncate">{m.user.name}</div>
+                        <div className="truncate text-xs text-muted-foreground">
+                          {m.user.email}
+                          {!m.user.active && " · inactive"} · {openBy.get(m.userId) ?? 0} open ticket{openBy.get(m.userId) === 1 ? "" : "s"}
+                        </div>
+                      </div>
+                      {can(user, "erp.projects.edit") && (
+                        <ActionForm action={removeMemberAction} confirm={`Remove ${m.user.name} from ${p.name}?`}>
+                          <input type="hidden" name="projectId" value={p.id} />
+                          <input type="hidden" name="userId" value={m.userId} />
+                          <SubmitButton size="xs" variant="ghost">
+                            Remove
+                          </SubmitButton>
+                        </ActionForm>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {can(user, "erp.projects.edit") && users.some((u) => !memberIds.has(u.id)) && (
+                <ActionForm action={addMemberAction} className="mt-3 flex flex-wrap items-end gap-2">
+                  <input type="hidden" name="projectId" value={p.id} />
+                  <SelectField label="Add a member" name="userId" required placeholder="Choose a user" className="min-w-56 flex-1" options={users.filter((u) => !memberIds.has(u.id)).map((u) => ({ value: u.id, label: `${u.name} (${u.email})` }))} />
+                  <SubmitButton variant="outline">Add</SubmitButton>
+                </ActionForm>
+              )}
+            </Panel>
+          </div>
         )}
 
         {can(user, "erp.projects.edit") && (

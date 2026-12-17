@@ -32,6 +32,7 @@ import {
   IdCard,
   Banknote,
   UsersRound,
+  Ticket,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
@@ -51,6 +52,8 @@ export interface NavAccess {
 }
 
 const ME: NavGroup = { section: "", items: [{ href: "/me", label: "My workspace", icon: IdCard }] };
+/** Project tickets: every user; what they see depends on the projects they are a member of. */
+const TICKETS: NavItem = { href: "/tickets", label: "My tickets", icon: Ticket };
 
 const HRMS: NavGroup = {
   section: "HRMS",
@@ -94,6 +97,7 @@ const NAV: NavGroup[] = [
       { href: "/erp/items", label: "Items & inventory", icon: Boxes, area: "erp.items" },
       { href: "/erp/assets", label: "Fixed assets", icon: Building2, area: "erp.assets" },
       { href: "/erp/projects", label: "Projects", icon: Briefcase, area: "erp.projects" },
+      TICKETS,
       { href: "/erp/renewals", label: "Renewals", icon: CalendarClock, area: "erp.renewals" },
     ],
   },
@@ -112,7 +116,7 @@ function isActive(pathname: string, href: string, exact?: boolean) {
 }
 
 function groupsFor(access: NavAccess): NavGroup[] {
-  if (access.selfOnly) return [ME];
+  if (access.selfOnly) return [{ section: "", items: [...ME.items, TICKETS] }];
   const groups = [...NAV];
   groups.splice(groups.length - 1, 0, HRMS);
   if (access.me) groups.splice(1, 0, ME);

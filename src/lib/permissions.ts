@@ -79,6 +79,11 @@ export type Level = "view" | "edit";
 export const EXTRAS = [
   { key: "crm.all", label: "See everyone's leads, deals and tasks", hint: "Without it, users see only the leads and deals they own and tasks assigned to them" },
   { key: "hr.salaries", label: "See salaries and bank details", hint: "Needed to run payroll" },
+  {
+    key: "erp.tickets.all",
+    label: "See and manage every project's tickets",
+    hint: "Without it, users see tickets only in projects they are a member of, and only the assignee updates, closes or transfers a ticket",
+  },
 ] as const;
 export type Extra = (typeof EXTRAS)[number]["key"];
 export type Permission = `${Area}.${Level}` | Extra;
@@ -145,10 +150,12 @@ export function summarise(perms: readonly string[]): string {
 export const LOCKED_KEYS: readonly Role[] = ["OWNER", "EMPLOYEE"];
 
 /** Area a screen path belongs to. "self" = /me, "any" = every staff user. */
-export function areaForPath(pathname: string, kind?: string | null): Area | "self" | "any" | null {
+export function areaForPath(pathname: string, kind?: string | null): Area | "self" | "tickets" | "any" | null {
   const p = pathname;
   const starts = (x: string) => p === x || p.startsWith(`${x}/`);
   if (starts("/me")) return "self";
+  // Project tickets: open to staff and self-service users; each project's members decide who sees what.
+  if (starts("/tickets")) return "tickets";
   if (p === "/" || starts("/settings") || starts("/link")) return "any";
   if (starts("/crm/contacts")) return "crm.contacts";
   if (starts("/crm/leads")) return "crm.leads";
@@ -174,8 +181,8 @@ export function areaForPath(pathname: string, kind?: string | null): Area | "sel
   return null;
 }
 
-/** Paths a self-service (EMPLOYEE) user may open. */
-export const isSelfServicePath = (pathname: string) => pathname === "/me" || pathname.startsWith("/me/");
+/** Paths a self-service (EMPLOYEE) user may open: their workspace, and the tickets of projects they are a member of. */
+export const isSelfServicePath = (pathname: string) => ["/me", "/tickets"].some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
 const pick = (level: Level, ...modules: string[]) =>
   AREAS.filter((a) => modules.some((m) => a.key.startsWith(`${m}.`))).map((a) => `${a.key}.${a.levels.includes(level) ? level : a.levels[0]}`);
@@ -247,8 +254,8 @@ export const DEFAULT_ROLES: RoleTemplate[] = [
   {
     key: null,
     name: "Project Manager",
-    description: "Projects and renewals; views contacts, deals, expenses and reports",
-    perms: normalisePerms(["erp.projects.edit", "erp.renewals.edit", "crm.contacts.view", "crm.deals.view", "crm.all", "acc.expenses.view", "acc.reports.view"]),
+    description: "Projects, their members and tickets, and renewals; views contacts, deals, expenses and reports",
+    perms: normalisePerms(["erp.projects.edit", "erp.renewals.edit", "erp.tickets.all", "crm.contacts.view", "crm.deals.view", "crm.all", "acc.expenses.view", "acc.reports.view"]),
     designations: ["Project Manager", "Delivery Manager"],
   },
 ];
