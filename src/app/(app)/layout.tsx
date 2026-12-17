@@ -2,7 +2,6 @@ import { db } from "@/server/db";
 import { requireUser } from "@/server/auth/session";
 import { AREAS, canView, type Area } from "@/lib/permissions";
 import { AppShell } from "@/components/app-shell";
-import { logoutAction } from "@/app/login/actions";
 import { PageHeader, Panel } from "@/components/page";
 import { ActionForm, Field, SubmitButton } from "@/components/forms";
 import { setFirstPasswordAction } from "./me/actions";
@@ -13,7 +12,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const linked = await db.employee.count({ where: { userId: user.id } });
   const access = { selfOnly: user.role === "EMPLOYEE", areas: AREAS.filter((a) => canView(user, a.key as Area)).map((a) => a.key), me: linked > 0 };
   return (
-    <AppShell user={{ name: user.name, role: user.roleName }} access={access} logout={logoutAction}>
+    <AppShell user={{ name: user.name, role: user.roleName }} access={access}>
       {user.mustChangePassword ? (
         // The password was issued by someone else (e.g. emailed): set your own before using the app.
         <>

@@ -152,7 +152,7 @@ function Nav({ access, onNavigate }: { access: NavAccess; onNavigate?: () => voi
   );
 }
 
-export function AppShell({ user, access, logout, children }: { user: { name: string; role: string }; access: NavAccess; logout: () => Promise<void>; children: React.ReactNode }) {
+export function AppShell({ user, access, children }: { user: { name: string; role: string }; access: NavAccess; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const brand = (
     <div className="flex items-center gap-2 px-5 pt-5">
@@ -167,7 +167,8 @@ export function AppShell({ user, access, logout, children }: { user: { name: str
     <div className="mt-auto border-t border-sidebar-border p-3">
       <div className="px-2 text-sm font-medium">{user.name}</div>
       <div className="px-2 pb-2 text-xs text-sidebar-foreground/60">{user.role}</div>
-      <form action={logout}>
+      {/* A plain post (not a server action): works even from a page loaded before the latest deploy. */}
+      <form action="/api/auth/logout" method="post">
         <Button type="submit" variant="ghost" size="sm" className="w-full justify-start text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground">
           <LogOut /> Sign out
         </Button>
