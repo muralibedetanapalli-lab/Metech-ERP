@@ -92,8 +92,15 @@ export function mapEvent(e: DukaanEvent, ctx: MapContext): MappedEntry | null {
     }
     case "shop_settlement.paid":
       return payout(date, sourceRef, ctx, "DUKAAN_SHOP_PAYABLE", ctx.party("SHOP", e.data.shopId), e.data.amount, `Dukaan shop settlement paid (${e.data.orderCount} orders)${ref(e.data.reference)}`);
-    case "dealer_payout.paid":
-      return payout(date, sourceRef, ctx, "DUKAAN_DEALER_PAYABLE", ctx.party("DEALER", e.data.dealerId), e.data.amount, `Dukaan dealer commission paid (${e.data.orderCount} orders)${ref(e.data.reference)}`);
+    case "dealer_payout.paid": {
+      const dealer = ctx.party("DEALER", e.data.dealerId);
+      const entry = payout(date, sourceRef, ctx, "DUKAAN_DEALER_PAYABLE", dealer, e.data.amount, `Dukaan dealer commission paid (${e.data.orderCount} orders)${ref(e.data.reference)}`);
+      // The payable was booked in full on delivery: clear the part kept as TDS, and the part taken back after refunds.
+      const { tdsAmount: tds = 0, recoveredAmount: back = 0 } = e.data;
+      if (entry && tds) entry.lines.push({ key: "DUKAAN_DEALER_PAYABLE", amount: tds, partyId: dealer, memo: "TDS deducted" }, { key: "TDS_PAYABLE", amount: -tds, partyId: dealer, memo: "TDS on commission" });
+      if (entry && back) entry.lines.push({ key: "DUKAAN_DEALER_PAYABLE", amount: back, partyId: dealer, memo: "Taken back after refunds" }, { key: "DUKAAN_DEALER_COMMISSION", amount: -back, partyId: dealer, memo: "Taken back after refunds" });
+      return entry;
+    }
     case "rider_withdrawal.paid":
       return payout(date, sourceRef, ctx, "DUKAAN_RIDER_PAYABLE", ctx.party("RIDER", e.data.riderId), e.data.amount, `Dukaan rider withdrawal paid${ref(e.data.reference)}`);
     case "rider_wallet.adjustment": {

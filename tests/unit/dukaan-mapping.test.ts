@@ -76,6 +76,14 @@ describe("Dukaan event → journal mapping", () => {
     expect(byKey(m.lines, "OUTPUT_CGST") + byKey(m.lines, "OUTPUT_SGST")).toBe(-900);
   });
 
+  it("Channel Partner payout clears the full payable: bank, TDS and take-backs", () => {
+    const m = mapEvent({ id: "dealer_payout.paid:p1", type: "dealer_payout.paid", occurredAt: "2026-12-24T06:00:00.000Z", data: { payoutId: "p1", dealerId: "d1", amount: 513, tdsAmount: 27, recoveredAmount: 540, orderCount: 1, reference: null, method: "IMPS" } }, ctx)!;
+    expect(net(m.lines)).toBe(0);
+    expect(byKey(m.lines, "DUKAAN_DEALER_PAYABLE")).toBe(1_080);
+    expect(byKey(m.lines, "TDS_PAYABLE")).toBe(-27);
+    expect(byKey(m.lines, "DUKAAN_DEALER_COMMISSION")).toBe(-540);
+  });
+
   it("payouts debit the payable and credit the payout bank", () => {
     const m = mapEvent({ id: "shop_settlement.paid:x", type: "shop_settlement.paid", occurredAt: "2026-11-20T06:00:00Z", data: { settlementId: "x", shopId: "s1", amount: 48_600, orderCount: 1, reference: "UTR9", method: "IMPS" } }, ctx)!;
     expect(m.lines).toEqual([

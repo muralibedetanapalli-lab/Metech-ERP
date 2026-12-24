@@ -76,7 +76,8 @@ export type DukaanEvent =
       id: string;
       type: "dealer_payout.paid";
       occurredAt: string;
-      data: { payoutId: string; dealerId: string; amount: number; orderCount: number; reference: string | null; method: string | null };
+      /** amount is what was transferred. TDS and take-backs come only with Channel Partner payouts. */
+      data: { payoutId: string; dealerId: string; amount: number; tdsAmount?: number; recoveredAmount?: number; orderCount: number; reference: string | null; method: string | null };
     }
   | {
       id: string;
