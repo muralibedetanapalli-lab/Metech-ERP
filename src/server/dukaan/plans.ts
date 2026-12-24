@@ -21,7 +21,7 @@ const PLAN_ITEMS = {
   STANDARD: { sku: "DUKAAN-STANDARD", name: "Dukaan Partner Standard plan (1 year)", salePrice: 6000_00, taxRateBps: 1800, tenureValue: 1, tenureUnit: "YEAR" },
   PRO: { sku: "DUKAAN-PRO", name: "Dukaan Partner Pro plan (1 year)", salePrice: 12000_00, taxRateBps: 1800, tenureValue: 1, tenureUnit: "YEAR" },
 } as const;
-const PLAN_SKUS = Object.values(PLAN_ITEMS).map((i) => i.sku);
+export const PLAN_SKUS: string[] = Object.values(PLAN_ITEMS).map((i) => i.sku);
 /** A Free subscription has no end; it shows this far-off date until a paid plan replaces it. */
 const NO_END = new Date("2099-12-31T00:00:00.000Z");
 const DAY = 86_400_000;
