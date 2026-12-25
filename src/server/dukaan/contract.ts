@@ -117,6 +117,25 @@ export type DukaanEvent =
         gatewayOrderId: string;
         gatewayPaymentId: string | null;
       };
+    }
+  | {
+      /** Money-back guarantee: the whole plan payment went back to the shop. */
+      id: string;
+      type: "plan.refunded";
+      occurredAt: string;
+      data: {
+        refundId: string;
+        purchaseId: string;
+        shopId: string;
+        shopName: string;
+        plan: "STANDARD" | "PRO";
+        baseAmount: number; // before GST
+        gstRateBps: number;
+        total: number; // returned
+        gatewayRefundId: string | null;
+        planAfter: "FREE" | "STANDARD" | "PRO" | "PAID"; // what the shop is on now
+        planAfterUntil: string | null;
+      };
     };
 
 export interface FeedPage<T> {

@@ -11,10 +11,12 @@ import type { DukaanEvent } from "./contract";
  * - plan.purchased: a GST sales invoice for "Dukaan Partner <plan> (1 year)" with the paid term as its service
  *   period (posting it opens or extends the subscription), settled by a receipt into Cashfree clearing. Any other
  *   active Dukaan plan subscription of that organization (Free, or Standard on an upgrade) is ended.
+ * - plan.refunded: a credit note against that invoice and the money paid back from Cashfree clearing. The refunded
+ *   plan's subscription ends (or gets the end date that is left), and Free opens again when nothing else is paid.
  * Applied once per event id (the caller records it in SyncEvent).
  */
-export type PlanEvent = Extract<DukaanEvent, { type: "plan.free_started" | "plan.purchased" }>;
-export const isPlanEvent = (e: DukaanEvent): e is PlanEvent => e.type === "plan.free_started" || e.type === "plan.purchased";
+export type PlanEvent = Extract<DukaanEvent, { type: "plan.free_started" | "plan.purchased" | "plan.refunded" }>;
+export const isPlanEvent = (e: DukaanEvent): e is PlanEvent => e.type === "plan.free_started" || e.type === "plan.purchased" || e.type === "plan.refunded";
 
 const PLAN_ITEMS = {
   FREE: { sku: "DUKAAN-FREE", name: "Dukaan Partner Free plan", salePrice: 0, taxRateBps: 0, tenureValue: null, tenureUnit: null },
@@ -53,6 +55,64 @@ async function endOtherPlans(tx: Tx, customerId: string, keepItemId: string, why
   }
 }
 
+async function refundPlan(tx: Tx, e: Extract<DukaanEvent, { type: "plan.refunded" }>, projectId: string): Promise<string> {
+  const d = e.data;
+  const party = await shopParty(tx, d.shopId, d.shopName);
+  const item = await planItem(tx, d.plan);
+  const company = await tx.companySettings.upsert({ where: { id: "company" }, create: {}, update: {} });
+  const date = istDay(e.occurredAt);
+  const name = d.plan === "PRO" ? "Pro" : "Standard";
+  const bought = await tx.syncEvent.findUnique({ where: { projectId_eventId: { projectId, eventId: `plan.purchased:${d.purchaseId}` } }, select: { result: true } });
+  const invoiceId = bought?.result?.startsWith("invoice:") ? bought.result.slice(8) : null;
+  const original = invoiceId ? await tx.invoice.findUnique({ where: { id: invoiceId } }) : null;
+  const linked = original && original.status !== "VOID" ? original : null;
+  const note = await createInvoice(
+    {
+      kind: "SALES",
+      docType: "CREDIT_NOTE",
+      originalInvoiceId: linked?.id ?? null,
+      noteReason: "Money-back guarantee: plan refunded",
+      partyId: party.id,
+      date: linked && linked.date > date ? linked.date : date,
+      placeOfSupply: linked?.placeOfSupply ?? party.stateCode ?? company.stateCode,
+      costCentreId: projectId,
+      notes: `Refund through Cashfree${d.gatewayRefundId ? ` (${d.gatewayRefundId})` : ""}.`,
+      lines: [{ itemId: item.id, description: `Refund: Dukaan Partner ${name} plan, 1 year`, hsnSac: item.hsnSac, quantity: 1, rate: d.baseAmount, taxRateBps: d.gstRateBps }],
+    },
+    undefined,
+    { tx },
+  );
+  // The credit note leaves money owed to the shop; paying it back clears it.
+  await recordPayment(
+    {
+      kind: "PAYMENT",
+      date,
+      partyId: party.id,
+      amount: d.total,
+      bankAccountId: await systemAccountId(tx, "CASHFREE_CLEARING"),
+      counterAccountId: await systemAccountId(tx, "RECEIVABLE"),
+      mode: "CASHFREE",
+      reference: d.gatewayRefundId,
+      notes: `Refund of the Dukaan Partner ${name} plan, credit note ${note.number}`,
+    },
+    undefined,
+    tx,
+  );
+  await tx.invoice.update({ where: { id: note.id }, data: { amountPaid: note.total, status: "PAID" } });
+
+  const sub = await tx.renewal.findFirst({ where: { direction: "BILL", customerId: party.id, itemId: item.id, status: "ACTIVE" } });
+  const why = `Refunded on ${date.toISOString().slice(0, 10)} (${note.number}).`;
+  if (sub) {
+    const left = d.planAfter === d.plan && d.planAfterUntil ? istDay(d.planAfterUntil) : null;
+    await tx.renewal.update({ where: { id: sub.id }, data: { notes: [sub.notes, why].filter(Boolean).join("\n"), ...(left ? { renewalDate: left } : { status: "CANCELLED" }) } });
+  }
+  if (d.planAfter === "FREE") {
+    const free = await planItem(tx, "FREE");
+    await tx.renewal.updateMany({ where: { direction: "BILL", customerId: party.id, itemId: free.id, status: "CANCELLED" }, data: { status: "ACTIVE" } });
+  }
+  return `invoice:${note.id}`;
+}
+
 /** Returns what was created, for the sync log. */
 export async function applyPlanEvent(tx: Tx, e: PlanEvent, projectId: string): Promise<string> {
   if (e.type === "plan.free_started") {
@@ -84,6 +144,8 @@ export async function applyPlanEvent(tx: Tx, e: PlanEvent, projectId: string): P
     });
     return `renewal:${r.id}`;
   }
+
+  if (e.type === "plan.refunded") return refundPlan(tx, e, projectId);
 
   const d = e.data;
   const party = await shopParty(tx, d.shopId, d.shopName);

@@ -172,5 +172,25 @@ describe("Dukaan Partner plans → CRM subscriptions", () => {
     await runDukaanSync("TEST", fakeDukaan([shop], [free, paid]));
     expect(await db.invoice.count({ where: { partyId: org.id } })).toBe(1);
     expect(await db.payment.count({ where: { partyId: org.id } })).toBe(1);
+
+    // Money-back guarantee: credit note, money back, nothing left owing, and Free again.
+    const refunded: DukaanEvent = {
+      id: "plan.refunded:pr1",
+      type: "plan.refunded",
+      occurredAt: "2026-12-20T09:00:00Z",
+      data: { refundId: "pr1", purchaseId: "pp1", shopId: "shopP", shopName: "Plan Test Cafe", plan: "STANDARD", baseAmount: 6000_00, gstRateBps: 1800, total: 7080_00, gatewayRefundId: "cfr_1", planAfter: "FREE", planAfterUntil: null },
+    };
+    expect(await runDukaanSync("TEST", fakeDukaan([shop], [free, paid, refunded]))).toMatchObject({ ok: true, posted: 1 });
+    await runDukaanSync("TEST", fakeDukaan([shop], [free, paid, refunded]));
+    const note = await db.invoice.findFirstOrThrow({ where: { partyId: org.id, docType: "CREDIT_NOTE" } });
+    expect(note).toMatchObject({ originalInvoiceId: inv.id, total: 7080_00, taxableAmount: 6000_00, status: "PAID" });
+    const lines = await db.journalLine.findMany({ where: { partyId: org.id, account: { systemKey: "RECEIVABLE" } } });
+    expect(lines.reduce((s, l) => s + l.debit - l.credit, 0)).toBe(0);
+    expect(await db.payment.count({ where: { partyId: org.id } })).toBe(2);
+    const after = await db.renewal.findMany({ where: { customerId: org.id, direction: "BILL" }, include: { item: true }, orderBy: { createdAt: "asc" } });
+    expect(after.map((x) => [x.item?.sku, x.status])).toEqual([
+      ["DUKAAN-FREE", "ACTIVE"],
+      ["DUKAAN-STANDARD", "CANCELLED"],
+    ]);
   });
 });
